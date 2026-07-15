@@ -123,6 +123,14 @@
   .alert.ok{border-left-color:var(--ok);background:#f1f8f4;}
   .alert b{display:block;margin-bottom:2px;}
 
+  /* ===== 削減効果バー ===== */
+  .savebar{background:var(--deep);color:#fff;padding:12px 14px;}
+  .savebar .sv-main{font-size:13px;font-weight:700;line-height:1.6;}
+  .savebar .sv-main b{color:#8fc1f0;font-size:15px;}
+  .savebar .sv-sub{font-size:12px;margin-top:4px;line-height:1.6;}
+  .savebar .sv-sub b{color:#ffd479;}
+  .savebar .sv-note{font-size:10px;color:#9aa5b1;margin-top:6px;line-height:1.5;}
+
   /* ===== STEP3（割付＝前デモのエンジン） ===== */
   #step3{margin-top:14px;}
   .strip{display:flex;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--stroke);background:var(--soft);}
@@ -347,6 +355,11 @@
       </div>
 
       <div class="col3r">
+        <div class="savebar">
+          <div class="sv-main">手作業なら1件 <b>約3時間</b> → このツールなら <b>約45分</b>（読み取り・計算・作図は数秒、残りは人の確認）</div>
+          <div class="sv-sub">1件あたり <b>約2時間の削減</b>。月20件なら <b>年間 約480時間 ≒ 人件費 約178万円分</b>。</div>
+          <div class="sv-note">前提：手作業の内訳＝図面読取30分＋割付計算45分＋作図45分＋数量・見積40分＋検算20分。人件費は時給3,700円換算（年収650万円・社会保険込み）。御社の件数・時間で再計算できます。</div>
+        </div>
         <div class="kpi" id="kpi"></div>
         <div class="alerts" id="alerts"></div>
         <div style="padding:0 14px 12px;">
