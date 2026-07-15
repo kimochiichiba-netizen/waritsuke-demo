@@ -1,0 +1,2235 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:,">
+<title>現場図面の自動読み取り＋割付｜コンクリート二次製品メーカー営業向け デモ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#12161b; --sub:#5b636c; --line:#d8dde2; --stroke:#e3e7ea;
+    --accent:#1c5fa8; --deep:#0e2a47; --soft:#f4f6f8; --bg:#eef1f4;
+    --ok:#0f7b4f; --warn:#b3261e; --amber:#a06800;
+    --std:#1c5fa8; --cut:#c2410c; --skew:#7c3aed;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Noto Sans JP',sans-serif;color:var(--ink);background:var(--bg);
+    line-height:1.7;font-size:14px;-webkit-font-smoothing:antialiased;}
+  button,input,select{font-family:inherit;}
+
+  header{background:var(--ink);color:#fff;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;
+    position:sticky;top:0;z-index:50;flex-wrap:wrap;gap:6px;}
+  header .brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
+  header .logo{font-family:'Oswald',sans-serif;font-weight:700;font-size:19px;letter-spacing:.06em;}
+  header .logo b{color:#6ea8e6;}
+  header .tag{font-size:12px;color:#9aa5b1;}
+  header .by{font-size:11px;color:#9aa5b1;}
+  header .by b{color:#fff;}
+
+  .demo-note{background:#fff8e1;border-bottom:1px solid #e5cf87;color:#6b5200;font-size:12px;padding:8px 22px;}
+  .demo-note b{color:#4a3900;}
+
+  .page{max-width:1460px;margin:0 auto;padding:14px;}
+  .panel{background:#fff;border:1px solid var(--stroke);}
+  .panel > h2{background:var(--accent);color:#fff;font-size:13px;font-weight:700;padding:9px 14px;letter-spacing:.04em;
+    display:flex;align-items:center;justify-content:space-between;gap:8px;}
+  .panel > h2 .en{font-family:'Oswald',sans-serif;font-size:10px;letter-spacing:.16em;opacity:.75;font-weight:500;}
+  .panel > h2.dark{background:var(--deep);}
+  .pbody{padding:14px;}
+
+  /* ===== 流れの帯 ===== */
+  .flowbar{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--stroke);
+    padding:12px 16px;margin-bottom:14px;flex-wrap:wrap;font-size:12.5px;}
+  .flowbar .st{display:flex;align-items:center;gap:8px;}
+  .flowbar .n{font-family:'Oswald',sans-serif;font-weight:700;background:var(--deep);color:#fff;
+    width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;}
+  .flowbar .arw{color:#9aa5b1;font-family:'Oswald',sans-serif;}
+  .flowbar b{color:var(--accent);}
+
+  /* ===== STEP1 ===== */
+  .step1grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  @media(max-width:900px){.step1grid{grid-template-columns:1fr;}}
+  .drop{border:2px dashed var(--accent);background:#f7fafd;min-height:120px;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:4px;cursor:pointer;text-align:center;padding:18px;transition:.15s;}
+  .drop:hover,.drop.over{background:#eaf2fa;border-color:var(--deep);}
+  .drop .big{font-weight:700;font-size:14.5px;color:var(--deep);}
+  .drop .mini{font-size:11.5px;color:var(--sub);}
+  .samples{display:flex;flex-direction:column;gap:8px;}
+  .samples .cap{font-size:11.5px;font-weight:700;color:var(--sub);}
+  .samples button{text-align:left;border:1px solid var(--line);background:#fff;padding:9px 12px;font-size:12.5px;
+    cursor:pointer;transition:.15s;line-height:1.5;}
+  .samples button:hover{border-color:var(--accent);background:#f7fafd;}
+  .samples button b{color:var(--accent);font-family:'Oswald',sans-serif;margin-right:8px;}
+  .samples button small{display:block;color:var(--sub);font-size:10.5px;}
+
+  /* ===== STEP2 ===== */
+  .wrap2{display:grid;grid-template-columns:1fr 380px;gap:14px;margin-top:14px;align-items:start;}
+  @media(max-width:1100px){.wrap2{grid-template-columns:1fr;}}
+  .viewer{position:relative;background:#fff;border-bottom:1px solid var(--stroke);}
+  .viewer canvas{display:block;width:100%;height:auto;}
+  #cv-ovl{position:absolute;left:0;top:0;}
+  .viewer .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    color:#8b939b;font-size:13px;background:#fbfcfd;}
+  .vbar{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:11.5px;color:var(--sub);
+    flex-wrap:wrap;background:var(--soft);}
+  .vbar button{border:1px solid var(--accent);background:#fff;color:var(--accent);padding:6px 10px;
+    font-size:11.5px;font-weight:700;cursor:pointer;}
+  .vbar button:hover{background:var(--accent);color:#fff;}
+  .vbar button:disabled{opacity:.4;cursor:default;}
+  .vbar .calib-in{display:none;align-items:center;gap:6px;}
+  .vbar .calib-in.on{display:inline-flex;}
+  .vbar .calib-in input{width:80px;border:1px solid var(--line);padding:5px 7px;font-size:12px;}
+
+  /* 読み取り結果 */
+  .badge{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 8px;letter-spacing:.04em;}
+  .badge.vec{background:#e7f0e9;color:var(--ok);border:1px solid #bcd8c5;}
+  .badge.ras{background:#fdf6e7;color:var(--amber);border:1px solid #e5cf87;}
+  .readkpi{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--stroke);
+    border:1px solid var(--stroke);margin:10px 0;}
+  .readkpi > div{background:#fff;padding:10px 12px;}
+  .readkpi .k{font-size:10.5px;color:var(--sub);font-weight:700;}
+  .readkpi .v{font-family:'Oswald',sans-serif;font-size:20px;}
+  .readkpi .v small{font-size:11px;color:var(--sub);font-family:'Noto Sans JP';margin-left:2px;}
+  .readkpi input{font-family:'Oswald',sans-serif;font-size:18px;width:100%;border:0;border-bottom:1px dashed var(--line);
+    color:var(--ink);padding:0;}
+  .readkpi input:focus{outline:none;border-bottom-color:var(--accent);}
+  .evid{border:1px solid var(--stroke);margin-top:10px;}
+  .evid h3{font-size:11px;font-weight:700;color:var(--sub);background:var(--soft);padding:6px 10px;
+    border-bottom:1px solid var(--stroke);}
+  .evid ul{list-style:none;max-height:180px;overflow-y:auto;}
+  .evid li{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #f0f2f4;font-size:11.5px;cursor:pointer;}
+  .evid li:hover{background:#f7fafd;}
+  .evid li.off{color:#a6adb4;text-decoration:line-through;}
+  .evid li .len{margin-left:auto;font-family:'Oswald',sans-serif;color:var(--accent);}
+  .evid li.off .len{color:#a6adb4;}
+  .evid .none{padding:8px 10px;font-size:11px;color:#8b939b;}
+  .ocrbox{border:1px dashed var(--amber);background:#fffdf5;padding:9px 11px;font-size:11px;color:#6b5200;
+    margin-top:10px;line-height:1.65;}
+  .ocrbox b{color:#4a3900;}
+  .gonext{width:100%;background:var(--accent);color:#fff;border:0;padding:13px;font-size:14px;font-weight:700;
+    cursor:pointer;letter-spacing:.04em;transition:.15s;margin-top:12px;}
+  .gonext:hover{background:var(--ink);}
+  .gonext:disabled{background:#b9c2cb;cursor:default;}
+  .truth{margin-top:8px;font-size:10.5px;color:var(--sub);background:var(--soft);padding:7px 10px;line-height:1.6;}
+  .truth b.hit{color:var(--ok);}
+  .truth b.miss{color:var(--warn);}
+
+  .alert{border-left:3px solid var(--warn);background:#fdf3f2;padding:9px 11px;font-size:11.5px;margin-top:9px;line-height:1.65;}
+  .alert.info{border-left-color:var(--accent);background:#f2f7fc;}
+  .alert.ok{border-left-color:var(--ok);background:#f1f8f4;}
+  .alert b{display:block;margin-bottom:2px;}
+
+  /* ===== STEP3（割付＝前デモのエンジン） ===== */
+  #step3{margin-top:14px;}
+  .strip{display:flex;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--stroke);background:var(--soft);}
+  .strip .fld{min-width:110px;flex:1;}
+  .strip .fld.w2{min-width:220px;flex:2;}
+  .strip label{display:block;font-size:10.5px;font-weight:700;color:var(--sub);margin-bottom:3px;}
+  .strip input,.strip select{width:100%;border:1px solid var(--line);padding:7px 9px;font-size:13px;background:#fff;color:var(--ink);}
+  .strip input:focus,.strip select:focus{outline:none;border-color:var(--accent);}
+  .wrap3{display:grid;grid-template-columns:1fr 360px;gap:0;align-items:start;}
+  @media(max-width:1100px){.wrap3{grid-template-columns:1fr;}}
+  .col3l{border-right:1px solid var(--stroke);}
+  .draw-tabs{display:flex;border-bottom:1px solid var(--stroke);background:var(--soft);}
+  .draw-tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:10px;font-size:12.5px;
+    font-weight:700;color:var(--sub);cursor:pointer;transition:.15s;}
+  .draw-tabs button.on{color:var(--accent);border-bottom-color:var(--accent);background:#fff;}
+  .stage{background:#fff;position:relative;min-height:430px;}
+  .stage svg{display:block;width:100%;height:auto;}
+  #stage3d{height:430px;position:relative;background:#fff;}
+  #stage3d canvas{display:block;width:100%;height:100%;touch-action:none;}
+  .hint3d{position:absolute;left:0;bottom:0;background:rgba(18,22,27,.72);color:#fff;font-size:11px;padding:6px 10px;z-index:3;}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--stroke);font-size:11.5px;background:var(--soft);}
+  .legend i{display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:-1px;}
+  .legend .l-std i{background:var(--std);}
+  .legend .l-cut i{background:var(--cut);}
+  .legend .l-skew i{background:var(--skew);}
+
+  .kpi{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--stroke);border-bottom:1px solid var(--stroke);}
+  .kpi div{background:#fff;padding:11px 13px;}
+  .kpi .k{font-size:10.5px;color:var(--sub);font-weight:700;letter-spacing:.04em;}
+  .kpi .v{font-family:'Oswald',sans-serif;font-size:21px;color:var(--ink);margin-top:1px;}
+  .kpi .v small{font-size:12px;color:var(--sub);margin-left:2px;font-family:'Noto Sans JP';}
+  .kpi .v.warn{color:var(--warn);}
+  .kpi .v.ok{color:var(--ok);}
+
+  table.q{width:100%;border-collapse:collapse;font-size:12px;}
+  table.q th, table.q td{border:1px solid var(--line);padding:6px 8px;text-align:left;}
+  table.q thead th{background:var(--soft);font-weight:700;color:var(--sub);font-size:11px;letter-spacing:.02em;}
+  table.q td.num{text-align:right;font-family:'Oswald',sans-serif;font-size:12.5px;}
+  table.q tr.grp td{background:#eef3f8;font-weight:700;color:var(--accent);font-size:11.5px;}
+  table.q td.note{font-size:10.5px;color:var(--sub);}
+
+  .est{border-top:1px solid var(--stroke);padding:12px 14px;}
+  .est .row{display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0;}
+  .est .row.total{border-top:2px solid var(--ink);margin-top:7px;padding-top:8px;font-weight:700;font-size:15px;}
+  .est .row.total .v{font-family:'Oswald',sans-serif;font-size:20px;}
+  .est .cap{font-size:10.5px;color:var(--amber);margin-top:8px;background:#fff8e1;border:1px solid #e5cf87;padding:6px 8px;line-height:1.6;}
+  .alerts{padding:0 14px 12px;}
+
+  .outs{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--stroke);flex-wrap:wrap;}
+  .outs button{flex:1;min-width:88px;border:1px solid var(--accent);background:#fff;color:var(--accent);padding:10px 6px;
+    font-size:11.5px;font-weight:700;cursor:pointer;transition:.15s;}
+  .outs button:hover{background:var(--accent);color:#fff;}
+  .outs button.p{background:var(--accent);color:#fff;}
+  .outs button.p:hover{background:var(--ink);border-color:var(--ink);}
+
+  .foot{padding:16px 22px 30px;font-size:11px;color:var(--sub);line-height:1.8;max-width:1460px;margin:0 auto;}
+  .foot b{color:var(--ink);}
+
+  @media print{
+    body{background:#fff;}
+    header,.demo-note,.flowbar,#step1,#step2,.strip,.draw-tabs,.outs,.foot,.col3r{display:none!important;}
+    .page{max-width:none;padding:0;}
+    .panel{border:0;}
+    .wrap3{display:block;}
+    .col3l{border:0;}
+    .stage{min-height:0;}
+    .panel > h2{color:#000!important;background:#fff!important;border-bottom:1.5px solid #000;}
+    .legend i{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    @page{size:A3 landscape;margin:8mm;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="logo">WARI<b>TSUKE</b> READER</span>
+    <span class="tag">現場図面の自動読み取り — もらった図面から、割付図・数量表・見積まで</span>
+  </div>
+  <span class="by">Powered by <b>気持ち市場</b></span>
+</header>
+
+<div class="demo-note">
+  <b>デモ画面です。</b>
+  同梱のサンプル図面は当社の自作（実在の工事・実在の図面ではありません）。規格・寸法・質量はJIS推奨仕様および公開カタログに基づくサンプル値、単価は仮の数値。
+  割付の判定に使うしきい値（目地で吸収できる折れ角 0.5°・桝の占有幅 0.6m・基礎砕石厚など）もデモ用の代表値で、実運用では御社の設計基準・製品仕様に合わせて設定します。
+  <b>現場条件を手で入力する版のデモ → <a href="index.html" style="color:#4a3900;">こちら</a></b>
+</div>
+
+<div class="page">
+
+  <div class="flowbar">
+    <span class="st"><span class="n">1</span>図面を入れる（DXF／PDF／画像）</span>
+    <span class="arw">→</span>
+    <span class="st"><span class="n">2</span>自動で読み取り、<b>人が確認して直す</b></span>
+    <span class="arw">→</span>
+    <span class="st"><span class="n">3</span>割付図・数量表・見積・DXFが出る</span>
+    <span style="margin-left:auto;color:var(--sub);">CADデータ（DXF）なら<b>誤差ゼロ</b>／紙・PDFは縮尺を1回＋桝・曲線は目視で補完</span>
+  </div>
+
+  <!-- ===================== STEP 1 ===================== -->
+  <div class="panel" id="step1">
+    <h2>STEP 1｜お客様からもらった図面を入れる<span class="en">INPUT DRAWING</span></h2>
+    <div class="pbody step1grid">
+      <div class="drop" id="drop">
+        <span class="big">ここに図面ファイルをドロップ</span>
+        <span class="mini">.dxf（CADデータ）／ .pdf ／ .png ／ .jpg　—　クリックでも選べます</span>
+        <span class="mini">図面はこのブラウザの中だけで処理され、どこにも送信されません</span>
+        <input type="file" id="file" accept=".dxf,.pdf,.png,.jpg,.jpeg" hidden>
+      </div>
+      <div class="samples">
+        <span class="cap">サンプル図面で試す（自作・答え合わせつき）</span>
+        <button type="button" data-s="A"><b>A</b>直線 100m・集水桝2箇所（DXF＝CADデータ）
+          <small>座標がそのまま入っているので、読み取りは誤差ゼロ</small></button>
+        <button type="button" data-s="AImg"><b>A'</b>同じ現場のスキャン画像版（PNG相当）
+          <small>紙でもらった場合。縮尺を1回教えると測れるようになる</small></button>
+        <button type="button" data-s="B"><b>B</b>曲線 R=30m 入り・100m（DXF）
+          <small>曲線半径も座標から自動で読む → 斜切品の判定まで自動</small></button>
+        <button type="button" data-s="C"><b>C</b>スキャン風（傾き1.2°・かすれ・汚れ）80m
+          <small>実務で来る「状態の悪い図面」。それでも線を拾えるかの実演</small></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== STEP 2 ===================== -->
+  <div class="wrap2" id="step2">
+    <div class="panel">
+      <h2>STEP 2｜Before：もらった図面（読み取りの様子）<span class="en">READ</span></h2>
+      <div class="viewer" id="viewer">
+        <canvas id="cv-base" width="960" height="620"></canvas>
+        <canvas id="cv-ovl" width="960" height="620"></canvas>
+        <div class="empty" id="v-empty">サンプルを選ぶか、図面ファイルをドロップしてください</div>
+      </div>
+      <div class="vbar" id="vbar">
+        <span id="v-status">—</span>
+        <span style="margin-left:auto;"></span>
+        <button type="button" id="b-calib" disabled>縮尺を合わせる（2点クリック）</button>
+        <button type="button" id="b-autocalib" style="display:none;">デモ用：寸法線の両端を自動指定</button>
+        <span class="calib-in" id="calib-in">
+          この2点の実際の距離
+          <input type="number" id="calib-dist" step="0.1" min="0.1" placeholder="m">m
+          <button type="button" id="calib-ok">確定</button>
+        </span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>読み取り結果 — 確認して、違えば直す<span class="en">REVIEW</span></h2>
+      <div class="pbody" id="result">
+        <div style="color:#8b939b;font-size:12.5px;">図面を入れると、ここに読み取った現場条件が並びます。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== STEP 3 ===================== -->
+  <div class="panel" id="step3">
+    <h2 class="dark">STEP 3｜After：自動でできた割付図・数量表・見積<span class="en">AUTO LAYOUT</span></h2>
+
+    <div class="strip">
+      <div class="fld w2">
+        <label>工事名</label>
+        <input id="i-name" type="text" value="市道○○線 道路側溝布設工事">
+      </div>
+      <div class="fld">
+        <label>製品の種類</label>
+        <select id="i-kind">
+          <option value="u">U形側溝</option>
+          <option value="box">ボックスカルバート</option>
+          <option value="lwall">L型擁壁</option>
+        </select>
+      </div>
+      <div class="fld">
+        <label>呼び規格</label>
+        <select id="i-size"></select>
+      </div>
+      <div class="fld">
+        <label>施工延長 L（m）</label>
+        <input id="i-len" type="number" value="100" min="1" max="2000" step="0.1">
+      </div>
+      <div class="fld">
+        <label>縦断勾配（%）</label>
+        <input id="i-grade" type="number" value="1.5" min="0" max="20" step="0.1">
+      </div>
+      <div class="fld">
+        <label>曲線半径 R（m）</label>
+        <input id="i-radius" type="number" value="0" min="0" max="500" step="1">
+      </div>
+      <div class="fld">
+        <label>土被り（m）</label>
+        <input id="i-cover" type="number" value="0.6" min="0" max="5" step="0.1">
+      </div>
+      <div class="fld">
+        <label>活荷重</label>
+        <select id="i-load"><option>T-25</option><option>T-14</option><option>歩道用</option></select>
+      </div>
+      <div class="fld">
+        <label>集水桝・人孔（箇所）</label>
+        <input id="i-manhole" type="number" value="0" min="0" max="50" step="1">
+      </div>
+    </div>
+
+    <div class="wrap3">
+      <div class="col3l">
+        <div class="draw-tabs">
+          <button class="on" data-tab="plan" type="button">平面図（割付）</button>
+          <button data-tab="prof" type="button">縦断図</button>
+          <button data-tab="sec" type="button">断面図</button>
+          <button data-tab="d3" type="button">3Dで確認</button>
+        </div>
+        <div class="stage" id="stage">
+          <div id="svg-host"></div>
+          <div id="stage3d" style="display:none;">
+            <div class="hint3d">ドラッグで回転／ホイールで拡大・縮小</div>
+          </div>
+        </div>
+        <div class="legend">
+          <span class="l-std"><i></i>標準品</span>
+          <span class="l-cut"><i></i>短切品（端数・桝まわり）</span>
+          <span class="l-skew"><i></i>斜切品（曲線部）</span>
+          <span style="color:#5b636c;" id="runtime">—</span>
+        </div>
+      </div>
+
+      <div class="col3r">
+        <div class="kpi" id="kpi"></div>
+        <div class="alerts" id="alerts"></div>
+        <div style="padding:0 14px 12px;">
+          <table class="q" id="qtable">
+            <thead><tr><th>種別</th><th>規格</th><th>単位</th><th style="text-align:right;">数量</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="est" id="est"></div>
+        <div class="outs">
+          <button class="p" type="button" id="o-print">図面を印刷（A3）</button>
+          <button type="button" id="o-csv">数量表 CSV</button>
+          <button type="button" id="o-dxf">DXF書き出し</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="foot">
+  <b>このデモについて</b><br>
+  ・図面の処理はすべてお使いのブラウザの中で完結します。図面データが外部へ送信されることはありません。<br>
+  ・DXF（CADデータ）は座標をそのまま読むため、延長・曲線半径・桝の<b>箇所数</b>は<b>誤差ゼロ</b>で取得できます（桝の位置は割付時に等間隔と仮定。スプライン曲線は近似で、その旨を画面に表示します）。
+  紙・PDF・画像は線を自動検出したうえで、既知の寸法を1箇所教えていただくと実寸に換算します（精度の目安 ±2%。桝・曲線半径・文字は目視での補完が必要です）。<br>
+  ・図面内の文字（製品名・工事名など）の読み取りには AI-OCR を接続する枠を用意しています。このデモでは接続していません（画面にその旨を明示しています）。<br>
+  ・規格値の出典：U形側溝＝JIS A 5372 附属書Eに基づく各社公開カタログ／ボックスカルバート＝活荷重T-25の公開カタログ／L型擁壁＝メーカー公開カタログ。
+  いずれもデモ用のサンプル値で、実運用では御社の製品マスタ（規格・定尺・質量・単価）を読み込みます。単価はすべて仮の数値です。<br>
+  ・割付の判定しきい値（目地の吸収角 0.5°・桝の占有幅 0.6m・桝位置の等間隔仮定・砕石/モルタル厚 等）はデモ用の代表値です。
+  本デモの計算結果をそのまま実工事の数量・見積に使わないでください。実運用では御社の設計基準に合わせて設定し、確認者の承認を挟みます。<br><br>
+  <b>株式会社気持ち市場</b>
+</div>
+
+<script>
+/* =======================================================================
+   Part 1｜サンプル図面（自作・正解つき）と DXFパーサ
+   ----------------------------------------------------------------------
+   サンプルは実在の工事図面ではなく、このデモのために座標から生成する。
+   「答え（設計値）」を持っているので、読み取り結果の答え合わせができる。
+   ======================================================================= */
+var D2R = Math.PI/180;
+
+/* ---- DXFテキストを組み立てる（書き出しの裏返し＝読み取りの練習台） ---- */
+function buildDXF(ents){
+  var L=[];
+  function P(c,v){ L.push(String(c)); L.push(String(v)); }
+  P(0,'SECTION'); P(2,'HEADER');
+  P(9,'$INSUNITS'); P(70,'4');          // サンプルは単位宣言つき（mm）＝実務の正しい形
+  P(0,'ENDSEC');
+  P(0,'SECTION'); P(2,'ENTITIES');
+  ents.forEach(function(e){
+    if(e.t==='LINE'){
+      P(0,'LINE'); P(8,e.l);
+      P(10,e.x1.toFixed(2)); P(20,e.y1.toFixed(2)); P(30,'0.0');
+      P(11,e.x2.toFixed(2)); P(21,e.y2.toFixed(2)); P(31,'0.0');
+    } else if(e.t==='LWPOLYLINE'){
+      P(0,'LWPOLYLINE'); P(8,e.l); P(90,e.pts.length); P(70, e.closed?1:0);
+      e.pts.forEach(function(p){ P(10,p[0].toFixed(2)); P(20,p[1].toFixed(2)); });
+    } else if(e.t==='ARC'){
+      P(0,'ARC'); P(8,e.l);
+      P(10,e.cx.toFixed(2)); P(20,e.cy.toFixed(2)); P(30,'0.0');
+      P(40,e.r.toFixed(2)); P(50,e.a1.toFixed(4)); P(51,e.a2.toFixed(4));
+    } else if(e.t==='TEXT'){
+      P(0,'TEXT'); P(8,e.l);
+      P(10,e.x.toFixed(2)); P(20,e.y.toFixed(2)); P(30,'0.0');
+      P(40,e.h.toFixed(1)); P(1,e.s);
+    }
+  });
+  P(0,'ENDSEC'); P(0,'EOF');
+  return L.join('\r\n');
+}
+
+function masuRect(cx,cy,half,layer){
+  return {t:'LWPOLYLINE', l:layer, closed:true,
+    pts:[[cx-half,cy-half],[cx+half,cy-half],[cx+half,cy+half],[cx-half,cy+half]]};
+}
+
+/* ---- サンプルA：直線100m・桝2箇所（単位mm） ---- */
+function sampleA(){
+  var e=[];
+  e.push({t:'LINE',l:'CENTER',x1:0,y1:0,x2:100000,y2:0});
+  e.push({t:'LINE',l:'U300',x1:0,y1:210,x2:100000,y2:210});
+  e.push({t:'LINE',l:'U300',x1:0,y1:-210,x2:100000,y2:-210});
+  e.push(masuRect(30000,0,450,'MASU'));
+  e.push(masuRect(70000,0,450,'MASU'));
+  e.push({t:'TEXT',l:'NOTE',x:2000,y:900,h:400,s:'U-300 プレキャストU形側溝'});
+  e.push({t:'TEXT',l:'NOTE',x:44000,y:-1600,h:450,s:'L=100.0m'});
+  e.push({t:'TEXT',l:'NOTE',x:28800,y:900,h:300,s:'集水桝 900x900'});
+  e.push({t:'TEXT',l:'NOTE',x:2000,y:-3200,h:320,s:'市道○○線 側溝布設工事  S=1:200'});
+  return { name:'サンプルA（DXF）', dxf:buildDXF(e),
+    truth:{L:100.0, R:0, masu:2, kind:'u', size:'300'} };
+}
+
+/* ---- サンプルB：直線40m＋曲線R=30m(60°)＋直線 計100m・桝1（単位mm） ---- */
+function sampleB(){
+  var e=[];
+  var R=30000, sweep=60*D2R, arcLen=R*sweep;              // 31415.93mm
+  var l1=40000, l2=100000-l1-arcLen;                      // 28584.07mm
+  // 中心線
+  e.push({t:'LINE',l:'CENTER',x1:0,y1:0,x2:l1,y2:0});
+  e.push({t:'ARC',l:'CENTER',cx:l1,cy:R,r:R,a1:270,a2:330});   // 左カーブ(CCW)
+  var ax=l1+R*Math.cos(330*D2R), ay=R+R*Math.sin(330*D2R);     // 曲線終点
+  var dir=60*D2R;                                              // 終点での進行方向
+  var bx=ax+l2*Math.cos(dir), by=ay+l2*Math.sin(dir);
+  e.push({t:'LINE',l:'CENTER',x1:ax,y1:ay,x2:bx,y2:by});
+  // 側溝の両縁（見た目用・±210mmオフセット）
+  [-210,210].forEach(function(off){
+    e.push({t:'LINE',l:'U300',x1:0,y1:off,x2:l1,y2:off});
+    e.push({t:'ARC',l:'U300',cx:l1,cy:R,r:R-off,a1:270,a2:330});
+    var ax2=l1+(R-off)*Math.cos(330*D2R), ay2=R+(R-off)*Math.sin(330*D2R);
+    e.push({t:'LINE',l:'U300',x1:ax2,y1:ay2,x2:ax2+l2*Math.cos(dir),y2:ay2+l2*Math.sin(dir)});
+  });
+  e.push(masuRect(20000,0,450,'MASU'));
+  e.push({t:'TEXT',l:'NOTE',x:2000,y:1200,h:400,s:'U-300 プレキャストU形側溝'});
+  e.push({t:'TEXT',l:'NOTE',x:l1+2000,y:-2200,h:450,s:'R=30m'});
+  e.push({t:'TEXT',l:'NOTE',x:2000,y:-3600,h:320,s:'L=100.0m（うち曲線部31.4m） S=1:250'});
+  return { name:'サンプルB（DXF・曲線あり）', dxf:buildDXF(e),
+    truth:{L:100.0, R:30, masu:1, kind:'u', size:'300'} };
+}
+
+/* ---- サンプルA'／C：ラスター（スキャン画像）を canvas で生成 ----
+   A' = きれいなスキャン（L=100m・桝2・回転なし）
+   C  = 状態の悪いスキャン（L=80m・桝2・傾き1.2°・かすれ・汚れ） */
+function makeRasterSample(opt){
+  var W=1100, H=760;
+  var cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  var ctx=cv.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,H);
+
+  ctx.save();
+  if(opt.rot){ ctx.translate(W/2,H/2); ctx.rotate(opt.rot*D2R); ctx.translate(-W/2,-H/2); }
+  ctx.strokeStyle = opt.faded ? 'rgba(40,44,50,.78)' : '#22262c';
+  ctx.fillStyle   = opt.faded ? 'rgba(40,44,50,.82)' : '#22262c';
+  ctx.lineWidth = 2;
+
+  var pxPerM = 800/opt.L;                     // 図面上のスケール
+  var x0=130, x1=130+opt.L*pxPerM, yC=360, gap=14;
+
+  // 外枠と表題欄
+  ctx.strokeRect(30,30,W-60,H-60);
+  ctx.strokeRect(W-260,H-140,200,80);
+  ctx.beginPath(); ctx.moveTo(W-260,H-100); ctx.lineTo(W-60,H-100); ctx.stroke();
+  ctx.font='13px sans-serif';
+  ctx.fillText(opt.title, W-250, H-115);
+  ctx.fillText('S=1:'+opt.scaleNote+'   '+opt.date, W-250, H-75);
+
+  // 側溝の両縁（平行な2本）
+  ctx.beginPath(); ctx.moveTo(x0,yC-gap); ctx.lineTo(x1,yC-gap); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x0,yC+gap); ctx.lineTo(x1,yC+gap); ctx.stroke();
+  // 中心線（破線）
+  ctx.save(); ctx.setLineDash([14,5,3,5]); ctx.lineWidth=1.4;
+  ctx.beginPath(); ctx.moveTo(x0-25,yC); ctx.lineTo(x1+25,yC); ctx.stroke(); ctx.restore();
+
+  // 集水桝
+  opt.masuAt.forEach(function(f){
+    var mx=x0+opt.L*f*pxPerM;
+    ctx.strokeRect(mx-11,yC-11,22,22);
+  });
+
+  // 寸法線（両端に短い縦線＝キャリブレーションの目印）
+  var yD=560;
+  ctx.lineWidth=1.6;
+  ctx.beginPath(); ctx.moveTo(x0,yD); ctx.lineTo(x1,yD); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x0,yD-10); ctx.lineTo(x0,yD+10); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x1,yD-10); ctx.lineTo(x1,yD+10); ctx.stroke();
+  ctx.font='15px sans-serif';
+  ctx.fillText('L='+opt.L.toFixed(1)+'m', (x0+x1)/2-30, yD-12);
+  ctx.font='14px sans-serif';
+  ctx.fillText('U-300', x0+14, yC-gap-12);
+
+  ctx.restore();
+
+  // 汚れ・スキャンノイズ（決定的に配置：毎回同じ見た目にする）
+  if(opt.noise){
+    ctx.fillStyle='rgba(90,95,102,.22)';
+    var seed=42;
+    function rnd(){ seed=(seed*1103515245+12345)&0x7fffffff; return seed/0x7fffffff; }
+    for(var i=0;i<420;i++){
+      ctx.fillRect(rnd()*W, rnd()*H, 1.6, 1.6);
+    }
+  }
+
+  // キャリブレーション正解点（回転を同じ式で適用）
+  function rotPt(x,y){
+    if(!opt.rot) return [x,y];
+    var a=opt.rot*D2R, cx=W/2, cy=H/2;
+    var dx=x-cx, dy=y-cy;
+    return [cx+dx*Math.cos(a)-dy*Math.sin(a), cy+dx*Math.sin(a)+dy*Math.cos(a)];
+  }
+  return {
+    canvas:cv,
+    meta:{ calibP1:rotPt(x0,yD), calibP2:rotPt(x1,yD), calibDist:opt.L },
+    truth:{L:opt.L, R:0, masu:opt.masuAt.length, kind:'u', size:'300'}
+  };
+}
+function sampleAImg(){
+  var s=makeRasterSample({L:100, masuAt:[0.3,0.7], rot:0, noise:false, faded:false,
+    title:'市道○○線 側溝布設工事', scaleNote:'200', date:'2026.07'});
+  s.name='サンプルA\'（スキャン画像・きれい）';
+  return s;
+}
+function sampleC(){
+  var s=makeRasterSample({L:80, masuAt:[0.25,0.75], rot:1.2, noise:true, faded:true,
+    title:'○○地区 水路改修工事', scaleNote:'250', date:'2026.07'});
+  s.name='サンプルC（スキャン風・傾き1.2°・かすれ）';
+  return s;
+}
+
+/* =======================================================================
+   Part 2｜DXFパーサ（読み取り側の本体その1）
+   ----------------------------------------------------------------------
+   DXFはテキスト形式：グループコードと値が交互に並ぶだけの構造。
+   ENTITIESセクションから LINE / LWPOLYLINE / ARC / TEXT を取り出す。
+   ======================================================================= */
+function parseDXF(text){
+  var rows=text.split(/\r\n|\r|\n/);
+  var ents=[], cur=null, section=null, expectName=false;
+  var insunits=null, hdrVar=null;
+  function flush(){ if(cur){ ents.push(cur); cur=null; } }
+  for(var i=0;i+1<rows.length;i+=2){
+    var c=parseInt(rows[i],10), v=rows[i+1];
+    if(isNaN(c)) continue;
+    if(c===0 && v==='SECTION'){ expectName=true; continue; }
+    if(c===2 && expectName){ section=v.trim(); expectName=false; continue; }
+    expectName=false;
+    if(c===0 && v==='ENDSEC'){ flush(); section=null; continue; }
+    if(c===0 && v==='EOF') break;
+    if(section==='HEADER'){
+      // 図面単位の宣言（$INSUNITS 4=mm 5=cm 6=m）を拾う。あれば推定より優先する
+      if(c===9) hdrVar=v.trim();
+      else if(c===70 && hdrVar==='$INSUNITS') insunits=parseInt(v,10);
+      continue;
+    }
+    if(section!=='ENTITIES') continue;
+    if(c===0){
+      var vt=v.trim();
+      // R12旧形式: POLYLINE→VERTEX…→SEQEND。頂点は独立エンティティではなく親に取り込む
+      if(vt==='VERTEX' && cur && cur.type==='POLYLINE'){ cur._vm=true; continue; }
+      if(vt==='SEQEND'){ flush(); continue; }
+      flush(); cur={type:vt, layer:'0', pts:[], bulges:[], data:{}};
+      if(vt==='POLYLINE') cur._skipPt=true;   // POLYLINE自身の10/20はダミー点（標高用）
+      continue;
+    }
+    if(!cur) continue;
+    switch(c){
+      case 8:  if(!cur._vm) cur.layer=v.trim(); break;
+      case 10: if(cur._skipPt && !cur._vm) break;
+               cur.pts.push({x:parseFloat(v), y:0}); cur.bulges.push(0); break;
+      case 20: if(cur._skipPt && !cur._vm) break;
+               if(cur.pts.length) cur.pts[cur.pts.length-1].y=parseFloat(v); break;
+      case 11: cur.data.x2=parseFloat(v); break;
+      case 21: cur.data.y2=parseFloat(v); break;
+      case 40: // 半径・文字高さのみ。SPLINEのノット値等でrを潰さない
+               if(cur.type==='ARC'||cur.type==='CIRCLE'||cur.type==='TEXT'||cur.type==='MTEXT') cur.data.r=parseFloat(v); break;
+      case 42: if(cur.bulges.length) cur.bulges[cur.bulges.length-1]=parseFloat(v); break;
+      case 50: cur.data.a1=parseFloat(v); break;
+      case 51: cur.data.a2=parseFloat(v); break;
+      case 70: if(!cur._vm) cur.data.flags=parseInt(v,10)||0; break;
+      case 3:  cur.data.text=(cur.data.text||'')+v; break;  // MTEXTの継続チャンク
+      case 1:  cur.data.text=(cur.data.text||'')+v; break;
+    }
+  }
+  flush();
+  return {ents:ents, insunits:insunits};
+}
+
+/* MTEXTの整形コード（\P 改行・{\f…;} フォント指定 等）を落として素の文にする。
+   引数つきコード（\H2.5; 等）はセミコロンまで、引数なしトグル（\L \O \K）は1文字だけ消す */
+function mtextPlain(s){
+  return String(s)
+    .replace(/\\P/g,' ')
+    .replace(/\{\\[^;{}]*;/g,'')
+    .replace(/\\[ACcFHQTWfpS][^;\\{}]*;/g,'')
+    .replace(/\\[LOloKk~]/g,'')
+    .replace(/[{}]/g,'')
+    .trim();
+}
+
+/* ---- 1エンティティの長さ（mm等・図面単位のまま） ---- */
+function entLen(e){
+  if(e.type==='LINE' && e.pts.length){
+    return Math.hypot((e.data.x2||0)-e.pts[0].x, (e.data.y2||0)-e.pts[0].y);
+  }
+  if(e.type==='LWPOLYLINE' || e.type==='POLYLINE'){
+    var closed=((e.data.flags||0)&1)===1, n=e.pts.length;
+    if(n<2) return 0;
+    var m=closed?n:n-1, L=0;
+    for(var i=0;i<m;i++){
+      var a=e.pts[i], b=e.pts[(i+1)%n];
+      var d=Math.hypot(b.x-a.x, b.y-a.y);
+      var bu=e.bulges[i]||0;
+      if(bu){
+        var th=4*Math.atan(Math.abs(bu));            // 中心角
+        var R=d/(2*Math.sin(th/2));
+        L+=R*th;
+      } else L+=d;
+    }
+    return L;
+  }
+  if(e.type==='ARC' && isFinite(e.data.r)){
+    var sweep=(e.data.a2-e.data.a1);
+    while(sweep<=0) sweep+=360;
+    return e.data.r*sweep*D2R;
+  }
+  if(e.type==='SPLINE' && e.pts.length>1){
+    // 制御点ポリゴンによる近似（数%過大側に出る）。UIで「近似」と明示する
+    var Ls=0;
+    for(var j=1;j<e.pts.length;j++) Ls+=Math.hypot(e.pts[j].x-e.pts[j-1].x, e.pts[j].y-e.pts[j-1].y);
+    return Ls;
+  }
+  return 0;
+}
+
+/* ---- 曲線半径（ARCと bulge から。最小のRが割付の支配要因） ---- */
+function entMinRadius(e){
+  var R=Infinity;
+  if(e.type==='ARC' && isFinite(e.data.r)) R=e.data.r;
+  if(e.type==='LWPOLYLINE'||e.type==='POLYLINE'){   // 旧形式POLYLINEのbulge曲線も見る
+    var n=e.pts.length, closed=((e.data.flags||0)&1)===1, m=closed?n:n-1;
+    for(var i=0;i<m;i++){
+      var bu=e.bulges[i]||0;
+      if(bu){
+        var a=e.pts[i], b=e.pts[(i+1)%n];
+        var d=Math.hypot(b.x-a.x,b.y-a.y);
+        if(d<=1e-9) continue;                       // 重複頂点の縮退セグメントはR=0の誤検出源
+        var th=4*Math.atan(Math.abs(bu));
+        R=Math.min(R, d/(2*Math.sin(th/2)));
+      }
+    }
+  }
+  return R;
+}
+
+/* ---- DXF全体の解析：中心線レイヤ→延長L・R、桝レイヤ→箇所数、TEXT→製品・工事名 ---- */
+var RE_CENTER=/CENTER|^CL$|中心|センター/i;
+var RE_MASU=/MASU|桝|升|集水|人孔|^MH/i;
+var RE_SKIP=/枠|FRAME|TITLE|表題|DIM|寸法|NOTE|注記/i;
+
+var UNIT_F={mm:0.001, cm:0.01, m:1};
+
+function analyzeDXF(ents, insunits){
+  var layers={};
+  ents.forEach(function(e){
+    // MTEXT/TEXTの整形コードはここで除去しておく（表示・抽出の両方が素の文になる）
+    if((e.type==='TEXT'||e.type==='MTEXT') && e.data.text) e.data.text=mtextPlain(e.data.text);
+    if(!layers[e.layer]) layers[e.layer]={len:0, n:0};
+    layers[e.layer].len+=entLen(e); layers[e.layer].n++;
+  });
+
+  // 中心線レイヤ：名前で見つける。無ければ「合計が最長のレイヤ」を中心線とみなす
+  var clLayer=null, guessed=false;
+  Object.keys(layers).forEach(function(k){ if(RE_CENTER.test(k)) clLayer=k; });
+  if(!clLayer){
+    var best=0;
+    Object.keys(layers).forEach(function(k){
+      if(RE_SKIP.test(k)||RE_MASU.test(k)) return;
+      if(layers[k].len>best){ best=layers[k].len; clLayer=k; }
+    });
+    guessed=true;
+  }
+
+  var clEnts=[], masuEnts=[], texts=[], hasInsert=false, unsupported={};
+  ents.forEach(function(e,idx){
+    e._idx=idx;
+    if(e.type==='INSERT'){ hasInsert=true; return; }
+    if(e.type==='TEXT'||e.type==='MTEXT'){ if(e.data.text) texts.push(e); return; }
+    if(RE_MASU.test(e.layer)){
+      if(e.type==='CIRCLE'||((e.data.flags||0)&1)===1) masuEnts.push(e);
+      return;
+    }
+    if(e.layer===clLayer){
+      var len=entLen(e);
+      if(len>0) clEnts.push(e);
+      else if(e.type!=='CIRCLE') unsupported[e.type]=(unsupported[e.type]||0)+1;  // 中心線レイヤ上の読めない図形は正直に数える
+    }
+  });
+
+  var totalLen=0, minR=Infinity;
+  clEnts.forEach(function(e){ e._len=entLen(e); e._on=true; totalLen+=e._len; minR=Math.min(minR,entMinRadius(e)); });
+
+  // 単位：HEADERの$INSUNITS宣言を最優先。無ければ長さから推定（結果パネルで手動切替可）
+  var unit=null, unitSrc='auto';
+  if(insunits===4) unit='mm';
+  else if(insunits===5) unit='cm';
+  else if(insunits===6) unit='m';
+  if(unit) unitSrc='header';
+  else unit=(totalLen>2000)?'mm':'m';
+
+  masuEnts.forEach(function(e){ e._on=true; });
+
+  // TEXTから製品規格と工事名
+  var kind='u', size=null, title=null;
+  texts.forEach(function(t){
+    var s=t.data.text||'';
+    var mU=s.match(/U[-‐ー−]?\s?(240|300|360|450|600)/i);
+    if(mU) { kind='u'; size=mU[1]; }
+    if(/BOX|ボックス/i.test(s)) kind='box';
+    if(/L型|擁壁/.test(s)) kind='lwall';
+    if(/工事/.test(s) && !title) title=s.replace(/\s*S=1:\d+\s*/,'').trim();
+  });
+
+  var an={
+    route:'dxf', clLayer:clLayer, guessed:guessed,
+    clEnts:clEnts, masuEnts:masuEnts, texts:texts,
+    unit:unit, unitSrc:unitSrc, hasInsert:hasInsert, unsupported:unsupported,
+    kind:kind, size:size, title:title, ents:ents
+  };
+  masuFallback(an);
+  return an;
+}
+
+/* 桝レイヤが無い場合のフォールバック：現在の単位でmm換算し250〜2500mm角の閉図形・円を探す。
+   単位を切り替えたら呼び直す（レイヤ名で確定した桝はそのまま残す） */
+function masuFallback(an){
+  an.masuEnts=an.masuEnts.filter(function(e){ return !e._fb; });
+  if(an.masuEnts.length) return;
+  var toMm=(UNIT_F[an.unit]||1)*1000;
+  an.ents.forEach(function(e){
+    if(RE_SKIP.test(e.layer)||e.layer===an.clLayer||RE_MASU.test(e.layer)) return;
+    if(e.type==='CIRCLE'&&isFinite(e.data.r)){
+      var dia=e.data.r*2*toMm;
+      if(dia>=250&&dia<=2500){ e._fb=true; if(e._on===undefined) e._on=true; an.masuEnts.push(e); }
+      return;
+    }
+    if((e.type==='LWPOLYLINE'||e.type==='POLYLINE')&&((e.data.flags||0)&1)===1){
+      var side=entLen(e)/4*toMm;
+      if(side>=250&&side<=2500){ e._fb=true; if(e._on===undefined) e._on=true; an.masuEnts.push(e); }
+    }
+  });
+}
+/* DXF解析の現在値（チェックの入り切り・単位切替を反映して再計算） */
+function dxfValues(an){
+  var f=UNIT_F[an.unit]||1;
+  var L=0, R=Infinity;
+  an.clEnts.forEach(function(e){ if(e._on){ L+=e._len; R=Math.min(R,entMinRadius(e)); } });
+  var masu=an.masuEnts.filter(function(e){return e._on;}).length;
+  return { L:+(L*f).toFixed(3), R:(R===Infinity)?0:+(R*f).toFixed(1), masu:masu };
+}
+</script>
+<script>
+/* =======================================================================
+   Part 3｜ラスター（紙・PDF・画像）読み取りパイプライン
+   ----------------------------------------------------------------------
+   グレースケール → 大津の二値化（しきい値自動） → ハフ変換で直線検出
+   → 線分に切り出し → 平行線ペア＝側溝候補。
+   実寸は「既知の寸法を2点クリック」で1回だけ教えてもらう（縮尺換算）。
+   ======================================================================= */
+var PROC_MAX=1200;  // 処理は長辺1200pxに縮小してから（細い側溝の平行線を潰さない範囲で速度を確保）
+
+function rasterize(imgLike, natW, natH){
+  var f=Math.min(1, PROC_MAX/Math.max(natW,natH));
+  var w=Math.max(1,Math.round(natW*f)), h=Math.max(1,Math.round(natH*f));
+  var cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+  var ctx=cv.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,w,h);
+  ctx.drawImage(imgLike,0,0,w,h);
+  return {canvas:cv, w:w, h:h, scaleFromNat:f};
+}
+
+function binarizeOtsu(ctx,w,h){
+  var im=ctx.getImageData(0,0,w,h).data;
+  var gray=new Uint8Array(w*h), hist=new Int32Array(256);
+  for(var i=0,j=0;i<gray.length;i++,j+=4){
+    var g=(im[j]*299+im[j+1]*587+im[j+2]*114)/1000|0;
+    gray[i]=g; hist[g]++;
+  }
+  var total=w*h, sum=0;
+  for(var t=0;t<256;t++) sum+=t*hist[t];
+  var sumB=0,wB=0,maxV=0,thr=127;
+  for(var t2=0;t2<256;t2++){
+    wB+=hist[t2]; if(!wB) continue;
+    var wF=total-wB; if(!wF) break;
+    sumB+=t2*hist[t2];
+    var mB=sumB/wB, mF=(sum-sumB)/wF, v=wB*wF*(mB-mF)*(mB-mF);
+    if(v>maxV){ maxV=v; thr=t2; }
+  }
+  // 極性の自動判定：黒地に白線のスキャン（反転画像）は「少ない側」をインクとみなす
+  var dark=0;
+  for(var k0=0;k0<gray.length;k0++){ if(gray[k0]<thr) dark++; }
+  var inverted=(dark>total/2);
+  var bin=new Uint8Array(w*h), ink=0;
+  for(var k=0;k<gray.length;k++){
+    var isInk = inverted ? (gray[k]>=thr) : (gray[k]<thr);
+    if(isInk){ bin[k]=1; ink++; }
+  }
+  // 線の割合が多すぎる＝図面ではない（写真・ベタ画像）。ハフ変換に流さず正直に断る
+  var tooDense=(ink>total*0.30);
+  return {bin:bin, thr:thr, ink:ink, inverted:inverted, tooDense:tooDense};
+}
+
+/* ---- ハフ変換：x·cosθ + y·sinθ = ρ の投票 ---- */
+function houghDetect(bin,w,h){
+  var thetaN=180, diag=Math.ceil(Math.hypot(w,h)), rhoN=diag*2+1;
+  var acc=new Int32Array(thetaN*rhoN);
+  var cosT=new Float64Array(thetaN), sinT=new Float64Array(thetaN);
+  for(var t=0;t<thetaN;t++){ cosT[t]=Math.cos(t*D2R); sinT[t]=Math.sin(t*D2R); }
+  for(var y=0;y<h;y++){
+    for(var x=0;x<w;x++){
+      if(!bin[y*w+x]) continue;
+      for(var t2=0;t2<thetaN;t2++){
+        var rho=Math.round(x*cosT[t2]+y*sinT[t2])+diag;
+        acc[t2*rhoN+rho]++;
+      }
+    }
+  }
+  // ピーク抽出（近傍±3°・±8pxは同じ線とみなして間引く）
+  var maxAcc=0;
+  for(var i=0;i<acc.length;i++) if(acc[i]>maxAcc) maxAcc=acc[i];
+  var thr=Math.max(45, maxAcc*0.28);
+  var cand=[];
+  for(var t3=0;t3<thetaN;t3++)
+    for(var r=0;r<rhoN;r++){ var v=acc[t3*rhoN+r]; if(v>=thr) cand.push([v,t3,r]); }
+  cand.sort(function(a,b){return b[0]-a[0];});
+  var peaks=[];
+  for(var c=0;c<cand.length && peaks.length<24;c++){
+    var p=cand[c], ok=true;
+    for(var q=0;q<peaks.length;q++){
+      var dt=Math.abs(p[1]-peaks[q][1]); dt=Math.min(dt,180-dt);
+      if(dt<=3 && Math.abs(p[2]-peaks[q][2])<=5){ ok=false; break; }   // ±5px：細い側溝の2縁を1本に潰さない
+    }
+    if(ok) peaks.push(p);
+  }
+  return {peaks:peaks, diag:diag, cosT:cosT, sinT:sinT};
+}
+
+/* ---- ピーク直線上を走査して「線分」に切り出す（隙間6px許容・30px以上） ---- */
+function extractSegments(bin,w,h,hough){
+  var segs=[];
+  hough.peaks.forEach(function(p){
+    var t=p[1], rho=p[2]-hough.diag;
+    var ct=hough.cosT[t], st=hough.sinT[t];
+    var p0x=rho*ct, p0y=rho*st;                 // 直線上の基準点
+    // 方向ベクトル(-sinθ, cosθ) に沿ったパラメタ範囲を画像の四隅から求める
+    var tmin=Infinity, tmax=-Infinity;
+    [[0,0],[w,0],[0,h],[w,h]].forEach(function(cn){
+      var tt=(cn[0]-p0x)*(-st)+(cn[1]-p0y)*ct;
+      tmin=Math.min(tmin,tt); tmax=Math.max(tmax,tt);
+    });
+    var runStart=null, gap=0, lastOn=null;
+    function push(a,b){
+      if(b-a<30) return;
+      segs.push({theta:t, rho:rho, t1:a, t2:b, len:b-a, on:true,
+        x1:p0x-a*st, y1:p0y+a*ct, x2:p0x-b*st, y2:p0y+b*ct});
+    }
+    for(var tt=Math.floor(tmin); tt<=tmax; tt++){
+      var x=p0x-tt*st, y=p0y+tt*ct, hit=false;
+      for(var o=-1;o<=1 && !hit;o++){
+        var xi=Math.round(x+o*ct), yi=Math.round(y+o*st);
+        if(xi>=0&&yi>=0&&xi<w&&yi<h&&bin[yi*w+xi]) hit=true;
+      }
+      if(hit){ if(runStart===null) runStart=tt; lastOn=tt; gap=0; }
+      else if(runStart!==null){
+        gap++;
+        if(gap>6){ push(runStart, lastOn); runStart=null; gap=0; }
+      }
+    }
+    if(runStart!==null && lastOn!==null) push(runStart, lastOn);   // 末尾は最後のインク位置で閉じる（はみ出し防止）
+  });
+  segs.sort(function(a,b){return b.len-a.len;});
+  return segs.slice(0,40);
+}
+
+/* ---- 平行線ペア＝側溝候補（角度差3°以内・間隔6〜60px・重なり50px以上） ---- */
+function angDiff(a,b){ var d=Math.abs(a-b)%180; return Math.min(d,180-d); }
+function paramIn(seg, x, y){
+  var ct=Math.cos(seg.theta*D2R), st=Math.sin(seg.theta*D2R);
+  return (x-seg.rho*ct)*(-st)+(y-seg.rho*st)*ct;
+}
+function pickPair(segs){
+  var best=null;
+  for(var i=0;i<segs.length;i++){
+    if(!segs[i].on) continue;
+    for(var j=i+1;j<segs.length;j++){
+      if(!segs[j].on) continue;
+      var a=segs[i], b=segs[j];
+      if(angDiff(a.theta,b.theta)>3) continue;
+      var mBx=(b.x1+b.x2)/2, mBy=(b.y1+b.y2)/2;
+      var ct=Math.cos(a.theta*D2R), st=Math.sin(a.theta*D2R);
+      var dist=Math.abs(mBx*ct+mBy*st-a.rho);
+      if(dist<4||dist>80) continue;
+      var b1=paramIn(a,b.x1,b.y1), b2=paramIn(a,b.x2,b.y2);
+      var lo=Math.max(Math.min(a.t1,a.t2), Math.min(b1,b2));
+      var hi=Math.min(Math.max(a.t1,a.t2), Math.max(b1,b2));
+      var ov=hi-lo;
+      if(ov<50) continue;
+      var score=ov-dist*0.2;
+      if(!best||score>best.score) best={a:a,b:b,ov:ov,gap:dist,score:score,lo:lo,hi:hi};
+    }
+  }
+  return best;
+}
+
+function analyzeRaster(proc){
+  var t0=performance.now();
+  var ctx=proc.canvas.getContext('2d');
+  var b=binarizeOtsu(ctx,proc.w,proc.h);
+  var segs=[], fail=null;
+  if(b.tooDense){
+    fail='線の割合が多すぎて図面として読めませんでした（写真やベタ塗り画像の可能性）。図面のスキャン画像でお試しください。';
+  } else {
+    var hg=houghDetect(b.bin,proc.w,proc.h);
+    segs=extractSegments(b.bin,proc.w,proc.h,hg);
+  }
+  return {
+    route:'raster', proc:proc, segs:segs, thr:b.thr, inverted:b.inverted, fail:fail,
+    pxPerM:null, calibPts:[], ms:performance.now()-t0
+  };
+}
+function rasterValues(an){
+  var pair=pickPair(an.segs);
+  an.pair=pair;
+  if(!pair||!an.pxPerM) return {L:null, R:0, masu:null, pair:pair};
+  return {L:+(pair.ov/an.pxPerM).toFixed(2), R:0, masu:null, pair:pair};
+}
+
+/* =======================================================================
+   Part 4｜ビューア描画（Before側）と 確認操作（Human in the loop）
+   ======================================================================= */
+var CVW=960, CVH=620;
+var cvB=document.getElementById('cv-base'), cvO=document.getElementById('cv-ovl');
+var ctxB=cvB.getContext('2d'), ctxO=cvO.getContext('2d');
+var STATE={ an:null, view:null, hl:-1, calibMode:false, meta:null, truth:null, srcName:'' };
+
+function clearCv(c){ c.clearRect(0,0,CVW,CVH); }
+
+/* ---- DXFをキャンバスに描く（bbox→フィット、Y軸は上向きに反転） ---- */
+function dxfBBox(ents){
+  var mnx=Infinity,mny=Infinity,mxx=-Infinity,mxy=-Infinity;
+  function pt(x,y){ mnx=Math.min(mnx,x);mny=Math.min(mny,y);mxx=Math.max(mxx,x);mxy=Math.max(mxy,y); }
+  ents.forEach(function(e){
+    e.pts.forEach(function(p){ pt(p.x,p.y); });
+    if(e.type==='LINE'&&isFinite(e.data.x2)) pt(e.data.x2,e.data.y2);
+    if(e.type==='ARC'&&isFinite(e.data.r)&&e.pts.length){
+      var sweep=e.data.a2-e.data.a1; while(sweep<=0)sweep+=360;
+      for(var a=0;a<=sweep;a+=5){
+        var ang=(e.data.a1+a)*D2R;
+        pt(e.pts[0].x+e.data.r*Math.cos(ang), e.pts[0].y+e.data.r*Math.sin(ang));
+      }
+    }
+    if(e.type==='CIRCLE'&&isFinite(e.data.r)&&e.pts.length){
+      pt(e.pts[0].x-e.data.r, e.pts[0].y-e.data.r);
+      pt(e.pts[0].x+e.data.r, e.pts[0].y+e.data.r);
+    }
+  });
+  return {mnx:mnx,mny:mny,mxx:mxx,mxy:mxy};
+}
+function drawDXF(an){
+  clearCv(ctxB); clearCv(ctxO);
+  ctxB.fillStyle='#fff'; ctxB.fillRect(0,0,CVW,CVH);
+  var bb=dxfBBox(an.ents), pad=42;
+  var sc=Math.min((CVW-pad*2)/Math.max(bb.mxx-bb.mnx,1),(CVH-pad*2)/Math.max(bb.mxy-bb.mny,1));
+  var ox=pad-bb.mnx*sc+ (CVW-pad*2-(bb.mxx-bb.mnx)*sc)/2;
+  var oy=CVH-pad+bb.mny*sc - (CVH-pad*2-(bb.mxy-bb.mny)*sc)/2;
+  function X(x){return ox+x*sc;} function Y(y){return oy-y*sc;}
+  STATE.view={X:X,Y:Y,sc:sc};
+
+  an.ents.forEach(function(e){
+    var isCL=(an.clEnts.indexOf(e)>=0), isMS=(an.masuEnts.indexOf(e)>=0);
+    var off=(isCL||isMS)&&!e._on;
+    var hl=(e._idx===STATE.hl);
+    ctxB.lineWidth=hl?3:(isCL?2:1.2);
+    ctxB.strokeStyle= off?'#c3c9cf': hl?'#b3261e': isCL?'#c2410c': isMS?'#12161b':'#5b7a9c';
+    ctxB.setLineDash(isCL?[10,4,2,4]:[]);
+    if(e.type==='LINE'&&e.pts.length){
+      ctxB.beginPath(); ctxB.moveTo(X(e.pts[0].x),Y(e.pts[0].y));
+      ctxB.lineTo(X(e.data.x2),Y(e.data.y2)); ctxB.stroke();
+    } else if((e.type==='LWPOLYLINE'||e.type==='POLYLINE'||e.type==='SPLINE')&&e.pts.length){
+      ctxB.beginPath(); ctxB.moveTo(X(e.pts[0].x),Y(e.pts[0].y));
+      for(var i=1;i<e.pts.length;i++) ctxB.lineTo(X(e.pts[i].x),Y(e.pts[i].y));
+      if(((e.data.flags||0)&1)===1) ctxB.closePath();
+      ctxB.stroke();
+      if(isMS&&e._on){ ctxB.fillStyle='rgba(18,22,27,.12)'; ctxB.fill(); }
+    } else if(e.type==='ARC'&&isFinite(e.data.r)&&e.pts.length){
+      var a1=e.data.a1*D2R, a2=e.data.a2*D2R;
+      ctxB.beginPath();
+      ctxB.arc(X(e.pts[0].x),Y(e.pts[0].y),e.data.r*sc,-a2,-a1,false);
+      ctxB.stroke();
+    } else if(e.type==='CIRCLE'&&isFinite(e.data.r)&&e.pts.length){
+      ctxB.beginPath();
+      ctxB.arc(X(e.pts[0].x),Y(e.pts[0].y),e.data.r*sc,0,Math.PI*2);
+      ctxB.stroke();
+      if(isMS&&e._on){ ctxB.fillStyle='rgba(18,22,27,.12)'; ctxB.fill(); }
+    } else if((e.type==='TEXT'||e.type==='MTEXT')&&e.pts.length&&e.data.text){
+      ctxB.setLineDash([]);
+      ctxB.fillStyle='#5b636c';
+      ctxB.font=Math.max(10,(e.data.r||300)*sc)+'px "Noto Sans JP"';
+      ctxB.fillText(e.data.text, X(e.pts[0].x), Y(e.pts[0].y));
+    }
+    ctxB.setLineDash([]);
+  });
+}
+
+/* ---- ラスターをキャンバスに描く（元画像＋検出線のオーバーレイ） ---- */
+function drawRaster(an){
+  clearCv(ctxB); clearCv(ctxO);
+  ctxB.fillStyle='#fff'; ctxB.fillRect(0,0,CVW,CVH);
+  var p=an.proc, sc=Math.min(CVW/p.w, CVH/p.h);
+  var ox=(CVW-p.w*sc)/2, oy=(CVH-p.h*sc)/2;
+  STATE.view={sc:sc, ox:ox, oy:oy};
+  ctxB.drawImage(p.canvas, ox, oy, p.w*sc, p.h*sc);
+
+  function X(x){return ox+x*sc;} function Y(y){return oy+y*sc;}
+  var pair=an.pair;
+  an.segs.forEach(function(s,i){
+    var inPair=pair&&(s===pair.a||s===pair.b);
+    ctxO.lineWidth=inPair?3:1.6;
+    ctxO.strokeStyle= !s.on?'rgba(160,166,173,.8)': inPair?'#1c5fa8':'rgba(15,123,79,.65)';
+    ctxO.setLineDash(s.on?[]:[6,5]);
+    ctxO.beginPath(); ctxO.moveTo(X(s.x1),Y(s.y1)); ctxO.lineTo(X(s.x2),Y(s.y2)); ctxO.stroke();
+  });
+  ctxO.setLineDash([]);
+  // キャリブレーション点
+  an.calibPts.forEach(function(pt,i){
+    ctxO.fillStyle='#b3261e';
+    ctxO.beginPath(); ctxO.arc(X(pt[0]),Y(pt[1]),6,0,Math.PI*2); ctxO.fill();
+    ctxO.fillStyle='#fff'; ctxO.font='bold 9px Oswald';
+    ctxO.fillText(String(i+1), X(pt[0])-2.5, Y(pt[1])+3.5);
+  });
+  if(an.calibPts.length===2){
+    ctxO.strokeStyle='#b3261e'; ctxO.lineWidth=1.5; ctxO.setLineDash([5,4]);
+    ctxO.beginPath();
+    ctxO.moveTo(X(an.calibPts[0][0]),Y(an.calibPts[0][1]));
+    ctxO.lineTo(X(an.calibPts[1][0]),Y(an.calibPts[1][1]));
+    ctxO.stroke(); ctxO.setLineDash([]);
+  }
+}
+
+/* ---- クリック：キャリブレーション2点 or 線分の採用/除外 ---- */
+function cvPos(ev){
+  var r=cvO.getBoundingClientRect();
+  return [(ev.clientX-r.left)*CVW/r.width, (ev.clientY-r.top)*CVH/r.height];
+}
+function distToSeg(px,py, x1,y1,x2,y2){
+  var dx=x2-x1, dy=y2-y1, L2=dx*dx+dy*dy;
+  var t=L2? Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/L2)) : 0;
+  return Math.hypot(px-(x1+t*dx), py-(y1+t*dy));
+}
+cvO.addEventListener('click', function(ev){
+  var an=STATE.an; if(!an) return;
+  var p=cvPos(ev);
+  if(an.route==='raster'){
+    var v=STATE.view;
+    var ix=(p[0]-v.ox)/v.sc, iy=(p[1]-v.oy)/v.sc;   // 処理画像の座標へ
+    if(STATE.calibMode){
+      an.calibPts.push([ix,iy]);
+      if(an.calibPts.length>2) an.calibPts=an.calibPts.slice(-2);
+      if(an.calibPts.length===2) document.getElementById('calib-in').classList.add('on');
+      drawRaster(an); return;
+    }
+    var bi=-1, bd=9;
+    an.segs.forEach(function(s,i){
+      var d=distToSeg(ix,iy,s.x1,s.y1,s.x2,s.y2)*v.sc;
+      if(d<bd){ bd=d; bi=i; }
+    });
+    if(bi>=0){ an.segs[bi].on=!an.segs[bi].on; refreshRaster(); }
+  }
+});
+</script>
+<script>
+/* =======================================================================
+   Part 5｜読み取り結果パネル・答え合わせ・割付への引き渡し
+   ======================================================================= */
+function fmt3(n){ return (n===null||n===undefined)?'—':Number(n).toLocaleString('ja-JP',{maximumFractionDigits:3}); }
+
+function setStatus(s){ document.getElementById('v-status').innerHTML=s; }
+
+/* 読み込み失敗時：前の図面の結果を残さず、まっさらな失敗表示に戻す */
+function failView(msg){
+  STATE.an=null; STATE.truth=null; STATE.meta=null; STATE.calibMode=false; STATE.hl=-1;
+  clearCv(ctxB); clearCv(ctxO);
+  var e=document.getElementById('v-empty');
+  e.style.display='flex';
+  e.textContent=msg;
+  document.getElementById('b-calib').disabled=true;
+  document.getElementById('b-calib').textContent='縮尺を合わせる（2点クリック）';
+  document.getElementById('b-autocalib').style.display='none';
+  document.getElementById('calib-in').classList.remove('on');
+  document.getElementById('calib-dist').value='';
+  document.getElementById('result').innerHTML='<div style="color:#8b939b;font-size:12.5px;">図面を入れると、ここに読み取った現場条件が並びます。</div>';
+  setStatus('<span style="color:#b3261e;">'+msg+'</span>');
+}
+
+/* ---- 結果パネル（DXFルート） ---- */
+function renderResultDXF(an){
+  var v=dxfValues(an);
+  var host=document.getElementById('result');
+  // ブロック（INSERT）入りで中心線レイヤも名前で特定できない場合、
+  // 「残った端切れの線」を中心線と誤認する恐れがある → 数字を出さない
+  var broken=(!an.clEnts.length || v.L<=0 || (an.hasInsert && an.guessed));
+  var splineOn=an.clEnts.some(function(e){return e._on&&e.type==='SPLINE';});
+  var unsupKeys=Object.keys(an.unsupported||{});
+  // 「誤差ゼロ」を名乗れるのは、単位が確定していて・近似も・読めない図形も無いときだけ
+  var certain=(an.unitSrc==='header'||an.unitSrc==='manual') && !splineOn && !an.hasInsert && !unsupKeys.length;
+  var h='';
+  if(broken){
+    h+='<span class="badge ras">読み取りできませんでした — 数字は出しません</span>';
+    h+='<div class="alert"><b>中心線（延長のもとになる線）を読めませんでした</b>'
+      +(an.hasInsert
+        ?'この図面は<b>ブロック（INSERT）化</b>されており、中の図形を取り出せません。CAD側で分解（EXPLODE）して再出力していただくと読めます。'
+        :'レイヤ名に CENTER・中心 などが含まれる線が見つかりませんでした。')
+      +'　読めていないのに、それらしい数字を出すことはしません。</div>';
+  } else if(certain){
+    h+='<span class="badge vec">CADデータ（DXF）＝ 座標そのまま・誤差ゼロ</span>';
+  } else {
+    h+='<span class="badge ras">CADデータ（DXF）＝ 座標読み取り・一部推定あり — 要確認</span>';
+    if(an.hasInsert){
+      h+='<div class="alert"><b>ブロック（INSERT）が含まれています</b>ブロック内の図形は読めないため、延長が実際より短い可能性があります。CAD側で分解（EXPLODE）した図面での確認をおすすめします。</div>';
+    }
+  }
+  if(!broken && unsupKeys.length){
+    h+='<div class="alert"><b>中心線レイヤに未対応の図形があります（延長に含まれていません）</b>'
+      +unsupKeys.map(function(k){return escapeHtml(k)+'×'+an.unsupported[k];}).join('・')
+      +'。延長が実際より短く出ている可能性があります。</div>';
+  }
+  if(!broken && splineOn){
+    h+='<div class="alert info"><b>スプライン曲線を近似で計算しています</b>延長は制御点を結んだ折れ線での近似値（数%過大に出ることがあります）。'
+      +'<b>スプラインからは曲線半径Rを検出できません</b>。曲線部がある場合はSTEP3でRを手入力してください。正確な値が必要な場合はCAD側でポリライン化を。</div>';
+  }
+  if(!broken){
+    h+='<div style="font-size:11px;color:#5b636c;margin-top:8px;">図面単位：'
+      +'<select id="u-unit" style="border:1px solid #d8dde2;padding:3px 6px;font-size:11.5px;">'
+      +['mm','cm','m'].map(function(u){return '<option value="'+u+'"'+(an.unit===u?' selected':'')+'>'+u+'</option>';}).join('')
+      +'</select>　'
+      +(an.unitSrc==='header'?'（図面ファイルの宣言 $INSUNITS から取得）'
+        :an.unitSrc==='manual'?'（手動設定）'
+        :'（長さから自動推定 — 違っていたらここで直せます）')
+      +'</div>';
+    var rCell = v.R ? fmt3(v.R)+'<small>m</small>'
+              : splineOn ? '<span style="font-size:13px;color:#a06800;">未検出（スプライン）</span>'
+              : '—<small>（直線）</small>';
+    h+='<div class="readkpi">';
+    h+='<div><div class="k">施工延長 L</div><div class="v">'+fmt3(v.L)+'<small>m</small></div></div>';
+    h+='<div><div class="k">曲線半径 R（最小）</div><div class="v">'+rCell+'</div></div>';
+    h+='<div><div class="k">集水桝・人孔</div><div class="v">'+v.masu+'<small>箇所</small></div></div>';
+    h+='<div><div class="k">製品（図面の文字から）</div><div class="v" style="font-size:15px;">'
+        +(an.size?('U形側溝 呼び'+an.size):'（文字なし）')+'</div></div>';
+    h+='</div>';
+  }
+
+  h+='<div class="evid"><h3>延長に算入した線（'+escapeHtml(an.clLayer||'—')+' レイヤ'+(an.guessed?'・自動推定':'')+'）— クリックで採用／除外</h3><ul id="ev-cl">';
+  an.clEnts.forEach(function(e,i){
+    var t=e.type==='ARC'?'曲線（ARC）':e.type==='LINE'?'直線（LINE）':e.type==='SPLINE'?'スプライン（近似）':'ポリライン';
+    h+='<li data-i="'+i+'" class="'+(e._on?'':'off')+'">'+(e._on?'☑':'☐')+' '+t
+       +'<span class="len">'+fmt3(e._len*(UNIT_F[an.unit]||1))+' m</span></li>';
+  });
+  if(!an.clEnts.length) h+='<li class="none">中心線が見つかりませんでした。レイヤ名に CENTER が含まれる線を探しています。</li>';
+  h+='</ul></div>';
+
+  h+='<div class="evid"><h3>桝として数えた図形 — クリックで採用／除外</h3><ul id="ev-ms">';
+  an.masuEnts.forEach(function(e,i){
+    var toMm=(UNIT_F[an.unit]||1)*1000;
+    var isCir=(e.type==='CIRCLE');
+    var szTxt=isCir? fmt3((e.data.r||0)*2*toMm)+' mmφ' : fmt3(entLen(e)/4*toMm)+' mm角';
+    h+='<li data-i="'+i+'" class="'+(e._on?'':'off')+'">'+(e._on?'☑':'☐')+' '
+       +(isCir?'円形（':'閉じた矩形（')+escapeHtml(e.layer)+' レイヤ）'
+       +'<span class="len">'+szTxt+'</span></li>';
+  });
+  if(!an.masuEnts.length) h+='<li class="none">桝は見つかりませんでした（下の欄で手入力できます）。</li>';
+  h+='</ul></div>';
+
+  if(an.texts.length){
+    h+='<div class="evid"><h3>図面から読めた文字（DXFの文字はOCR不要でそのまま読めます）</h3><ul>';
+    an.texts.forEach(function(t){ h+='<li>「'+escapeHtml(t.data.text)+'」</li>'; });
+    h+='</ul></div>';
+  }
+
+  if(!broken) h+=truthHtml(v);
+  h+='<button class="gonext" id="gonext" type="button"'+(broken?' disabled':'')+'>'
+     +(broken?'読み取りできないため実行できません':'この条件で割付を実行 ↓')+'</button>';
+  host.innerHTML=h;
+  bindResultDXF(an);
+}
+function bindResultDXF(an){
+  var ul=document.getElementById('ev-cl');
+  if(ul) Array.prototype.forEach.call(ul.querySelectorAll('li[data-i]'),function(li){
+    li.addEventListener('click',function(){
+      var e=an.clEnts[+li.getAttribute('data-i')];
+      e._on=!e._on; STATE.hl=-1; drawDXF(an); renderResultDXF(an);
+    });
+    li.addEventListener('mouseenter',function(){
+      STATE.hl=an.clEnts[+li.getAttribute('data-i')]._idx; drawDXF(an);
+    });
+    li.addEventListener('mouseleave',function(){ STATE.hl=-1; drawDXF(an); });
+  });
+  var um=document.getElementById('ev-ms');
+  if(um) Array.prototype.forEach.call(um.querySelectorAll('li[data-i]'),function(li){
+    li.addEventListener('click',function(){
+      var e=an.masuEnts[+li.getAttribute('data-i')];
+      e._on=!e._on; STATE.hl=-1; drawDXF(an); renderResultDXF(an);
+    });
+  });
+  var go=document.getElementById('gonext');
+  if(go && !go.disabled) go.addEventListener('click',function(){ handoff(dxfValues(an), an.kind, an.size, an.title); });
+  var us=document.getElementById('u-unit');
+  if(us) us.addEventListener('change',function(){
+    an.unit=us.value; an.unitSrc='manual';
+    masuFallback(an);          // 桝の自動検出は単位に依存するので入れ直す
+    drawDXF(an);
+    renderResultDXF(an);
+  });
+}
+
+/* ---- 結果パネル（ラスタールート） ---- */
+function renderResultRaster(an){
+  var v=rasterValues(an);
+  var host=document.getElementById('result');
+  // 手入力値（桝・R・延長の手直し）は再描画で消さない：退避して引き継ぐ。
+  // ただし退避するのは「同じ図面の2回目以降」だけ（前の図面の欄を読まない）
+  if(an.lastL!==undefined){
+    var pm=document.getElementById('r-masu'), pr=document.getElementById('r-rad'), pl=document.getElementById('r-len');
+    if(pm) an.uMasu=pm.value;
+    if(pr) an.uRad=pr.value;
+    if(pl){
+      if(pl.value===''||pl.value===String(an.lastL)) delete an.uLen;   // 空 or 自動値に戻した＝手動値を解除
+      else an.uLen=pl.value;
+    }
+  }
+  an.lastL=(v.L!==null?v.L:'');
+  var h='';
+  h+='<span class="badge ras">紙・PDF・画像 ＝ 線を自動検出＋縮尺を1回教える（目安±2%）</span>';
+  h+='<div class="readkpi">';
+  h+='<div><div class="k">施工延長 L</div><div class="v">'
+      +(v.L!==null?fmt3(v.L)+'<small>m</small>':'<span style="font-size:13px;color:#a06800;">縮尺が未設定</span>')+'</div></div>';
+  h+='<div><div class="k">側溝候補（平行線ペア）</div><div class="v">'
+      +(v.pair?('間隔 '+v.pair.gap.toFixed(0)+'px'):'—')+'</div></div>';
+  h+='<div><div class="k">検出した線分</div><div class="v">'+an.segs.length+'<small>本</small></div></div>';
+  h+='<div><div class="k">処理時間</div><div class="v">'+an.ms.toFixed(0)+'<small>ms</small></div></div>';
+  h+='</div>';
+
+  if(an.fail){
+    h+='<div class="alert"><b>読み取りできませんでした</b>'+escapeHtml(an.fail)+' 数字をごまかして出すことはしません。</div>';
+  } else if(!an.segs.length){
+    h+='<div class="alert"><b>線を検出できませんでした</b>画像が薄すぎるか、解像度が足りません。原本のスキャンし直し（300dpi以上）をおすすめします。数字をごまかして出すことはしません。</div>';
+  } else if(!v.pair){
+    h+='<div class="alert"><b>側溝らしい平行線が見つかりませんでした</b>検出した線（図面上の緑線）をクリックして採用/除外を調整するか、延長を下の欄に手入力してください。</div>';
+  } else {
+    h+='<div class="alert info"><b>青い2本＝側溝と判定した平行線ペア</b>違う線を拾っていたら、その線をクリックして除外してください。もう一度計算し直します。</div>';
+  }
+  if(v.L===null){
+    h+='<div class="alert"><b>縮尺を教えてください（1回だけ）</b>図面ビューの下の「縮尺を合わせる」を押し、寸法が分かっている2点（寸法線の両端など）をクリック → 実際の距離をmで入力。以降は図面全体が実寸で測れます。</div>';
+  }
+
+  h+='<div class="ocrbox"><b>［AI-OCR接続枠］</b>製品名（U-300等）・工事名・活荷重などの<b>文字</b>はAI-OCRで読み取る設計です。このデモでは接続していないため、製品はSTEP3の「製品の種類」で選んでください。実運用では御社にAPIキーを登録いただいて有効化します。</div>';
+
+  h+=truthHtml(v);
+  h+='<div class="readkpi" style="grid-template-columns:1fr 1fr 1fr;">';
+  h+='<div><div class="k">延長 L（m）手直し可</div><input id="r-len" type="number" step="0.1" value="'
+     +escapeHtml(an.uLen!==undefined?an.uLen:(v.L!==null?v.L:''))+'"></div>';
+  h+='<div><div class="k">桝（箇所）目視で入力</div><input id="r-masu" type="number" step="1" min="0" value="'
+     +escapeHtml(an.uMasu!==undefined?an.uMasu:0)+'"></div>';
+  h+='<div><div class="k">曲線半径 R（m）</div><input id="r-rad" type="number" step="1" min="0" value="'
+     +escapeHtml(an.uRad!==undefined?an.uRad:0)+'"></div>';
+  h+='</div>';
+  h+='<button class="gonext" id="gonext" type="button" '+(v.L===null?'':'')+'>この条件で割付を実行 ↓</button>';
+  host.innerHTML=h;
+
+  var go=document.getElementById('gonext');
+  go.addEventListener('click',function(){
+    var L=parseFloat(document.getElementById('r-len').value);
+    if(!isFinite(L)||L<=0){
+      alertInline('延長Lが空です。縮尺を合わせるか、手入力してください。'); return;
+    }
+    handoff({L:+L.toFixed(2),
+             R:Math.max(0,parseFloat(document.getElementById('r-rad').value)||0),
+             masu:Math.max(0,parseInt(document.getElementById('r-masu').value,10)||0)},
+            'u','300',null);
+  });
+}
+function alertInline(msg){
+  var host=document.getElementById('result');
+  var d=document.createElement('div'); d.className='alert'; d.innerHTML='<b>確認</b>'+msg;
+  host.appendChild(d);
+  setTimeout(function(){ d.remove(); },4000);
+}
+function refreshRaster(){
+  var an=STATE.an; if(!an||an.route!=='raster') return;
+  rasterValues(an); drawRaster(an); renderResultRaster(an);
+}
+
+/* ---- 答え合わせ（サンプルのみ。実ファイルには出さない） ---- */
+function truthHtml(v){
+  var t=STATE.truth;
+  if(!t) return '';
+  var h='<div class="truth"><b>答え合わせ（このサンプルの設計値）</b>：延長 '+t.L.toFixed(1)+'m／R '+(t.R||'—')+'／桝 '+t.masu+'箇所<br>→ 読み取り：';
+  if(v.L!==null && v.L!==undefined){
+    var err=Math.abs(v.L-t.L)/t.L*100;
+    h+='延長 <b class="'+(err<=2?'hit':'miss')+'">'+fmt3(v.L)+'m（誤差 '+err.toFixed(2)+'%）</b>';
+  } else {
+    h+='延長 —（縮尺の設定待ち）';
+  }
+  if(v.R!==null && v.R!==undefined && (t.R||v.R)){
+    h+='　R <b class="'+(Math.abs(v.R-t.R)<0.5?'hit':'miss')+'">'+(v.R||'—')+'</b>';
+  }
+  if(v.masu!==null && v.masu!==undefined){
+    h+='　桝 <b class="'+(v.masu===t.masu?'hit':'miss')+'">'+v.masu+'箇所</b>';
+  }
+  h+='</div>';
+  return h;
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g,function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+
+/* ---- STEP3への引き渡し：読み取った条件を割付エンジンに入れて実行 ---- */
+function handoff(v, kind, size, title){
+  if(title) document.getElementById('i-name').value=title;
+  document.getElementById('i-kind').value=kind||'u';
+  sizeOptions();
+  if(size && MASTER[kind||'u'].sizes[size]) document.getElementById('i-size').value=size;
+  document.getElementById('i-len').value=v.L;
+  document.getElementById('i-radius').value=v.R||0;
+  document.getElementById('i-manhole').value=v.masu||0;
+  run();
+  document.getElementById('step3').scrollIntoView({behavior:'smooth'});
+}
+
+/* =======================================================================
+   Part 6｜入口：サンプルボタン・ドラッグ&ドロップ・PDF（pdf.jsを必要時のみ読込）
+   ======================================================================= */
+function openDXFText(text, name, truth){
+  var parsed=parseDXF(text);
+  var ents=parsed.ents;
+  if(!ents.length){
+    failView('DXFとして読めませんでした（対応：LINE / LWPOLYLINE / POLYLINE / ARC / CIRCLE / SPLINE / TEXT / MTEXT）');
+    return;
+  }
+  var an=analyzeDXF(ents, parsed.insunits);
+  STATE.an=an; STATE.truth=truth||null; STATE.meta=null; STATE.srcName=name;
+  STATE.calibMode=false; STATE.hl=-1;
+  document.getElementById('b-calib').textContent='縮尺を合わせる（2点クリック）';
+  document.getElementById('calib-dist').value='';
+  document.getElementById('result').innerHTML='';   // 前の図面の入力欄を残さない
+  document.getElementById('v-empty').style.display='none';
+  document.getElementById('b-calib').disabled=true;
+  document.getElementById('b-autocalib').style.display='none';
+  document.getElementById('calib-in').classList.remove('on');
+  drawDXF(an);
+  renderResultDXF(an);
+  setStatus('<b>'+escapeHtml(name)+'</b>　CADデータを直接解析（'+ents.length+'要素・単位'+an.unit+'判定）— 送信なし・ブラウザ内処理');
+}
+
+function openRasterSource(imgLike, natW, natH, name, truth, meta){
+  var proc, an;
+  try {
+    proc=rasterize(imgLike, natW, natH);
+    an=analyzeRaster(proc);
+  } catch(e){
+    failView('この画像は処理できませんでした（サイズや形式をご確認ください）');
+    return;
+  }
+  STATE.an=an; STATE.truth=truth||null; STATE.meta=meta||null; STATE.srcName=name;
+  STATE.calibMode=false; STATE.hl=-1;
+  document.getElementById('b-calib').textContent='縮尺を合わせる（2点クリック）';
+  document.getElementById('calib-dist').value='';
+  document.getElementById('result').innerHTML='';   // 前の図面の入力欄を残さない
+  if(meta&&meta.calibP1){
+    // サンプルは生成時の縮尺情報を持っている → デモ用の自動指定ボタンを出す
+    document.getElementById('b-autocalib').style.display='';
+  } else {
+    document.getElementById('b-autocalib').style.display='none';
+  }
+  document.getElementById('v-empty').style.display='none';
+  document.getElementById('b-calib').disabled=false;
+  document.getElementById('calib-in').classList.remove('on');
+  rasterValues(an);
+  drawRaster(an);
+  renderResultRaster(an);
+  setStatus('<b>'+escapeHtml(name)+'</b>　二値化しきい値 '+an.thr+'（自動）→ ハフ変換 → 線分 '+an.segs.length+'本 — 送信なし・ブラウザ内処理');
+}
+
+/* ---- サンプルボタン ---- */
+document.querySelectorAll('.samples button').forEach(function(b){
+  b.addEventListener('click',function(){
+    var s=b.getAttribute('data-s');
+    if(s==='A'){ var a=sampleA(); openDXFText(a.dxf, a.name, a.truth); }
+    if(s==='B'){ var bb=sampleB(); openDXFText(bb.dxf, bb.name, bb.truth); }
+    if(s==='AImg'){ var ai=sampleAImg(); openRasterSource(ai.canvas, ai.canvas.width, ai.canvas.height, ai.name, ai.truth, ai.meta); }
+    if(s==='C'){ var c=sampleC(); openRasterSource(c.canvas, c.canvas.width, c.canvas.height, c.name, c.truth, c.meta); }
+    document.getElementById('step2').scrollIntoView({behavior:'smooth'});
+  });
+});
+
+/* ---- ドラッグ&ドロップ／ファイル選択 ---- */
+var drop=document.getElementById('drop'), fileIn=document.getElementById('file');
+drop.addEventListener('click',function(){ fileIn.click(); });
+['dragover','dragenter'].forEach(function(ev){
+  drop.addEventListener(ev,function(e){ e.preventDefault(); drop.classList.add('over'); });
+});
+['dragleave','drop'].forEach(function(ev){
+  drop.addEventListener(ev,function(e){ e.preventDefault(); drop.classList.remove('over'); });
+});
+drop.addEventListener('drop',function(e){
+  if(e.dataTransfer.files.length) openFile(e.dataTransfer.files[0]);
+});
+fileIn.addEventListener('change',function(){ if(fileIn.files.length) openFile(fileIn.files[0]); });
+
+function openFile(f){
+  var ext=(f.name.split('.').pop()||'').toLowerCase();
+  if(ext==='dxf'){
+    // Jw_cad等はShift_JISで出力する。UTF-8で読めなければShift_JISで読み直す（文字化け防止）
+    f.arrayBuffer().then(function(buf){
+      var t;
+      try { t=new TextDecoder('utf-8',{fatal:true}).decode(buf); }
+      catch(e){ t=new TextDecoder('shift_jis').decode(buf); }
+      openDXFText(t, f.name, null);
+    }).catch(function(){ failView('ファイルを読めませんでした'); });
+  } else if(ext==='png'||ext==='jpg'||ext==='jpeg'){
+    var url=URL.createObjectURL(f), img=new Image();
+    img.onload=function(){
+      openRasterSource(img, img.naturalWidth, img.naturalHeight, f.name, null, null);
+      URL.revokeObjectURL(url);
+    };
+    img.onerror=function(){ failView('画像を読めませんでした'); URL.revokeObjectURL(url); };
+    img.src=url;
+  } else if(ext==='pdf'){
+    openPDF(f);
+  } else {
+    failView('対応形式：.dxf / .pdf / .png / .jpg');
+  }
+  document.getElementById('step2').scrollIntoView({behavior:'smooth'});
+}
+
+/* ---- PDF：pdf.js（バージョン固定）を必要になった時だけ読み込む ---- */
+var PDFJS_URL='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+var PDFJS_WORKER='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+function openPDF(f){
+  setStatus('PDFを読み込み中…（初回のみ表示ライブラリを取得します）');
+  import(PDFJS_URL).then(function(pdfjs){
+    pdfjs.GlobalWorkerOptions.workerSrc=PDFJS_WORKER;
+    return f.arrayBuffer().then(function(buf){
+      return pdfjs.getDocument({data:buf}).promise;
+    });
+  }).then(function(doc){
+    return doc.getPage(1);
+  }).then(function(page){
+    var vp=page.getViewport({scale:1});
+    var scale=1600/Math.max(vp.width,vp.height);
+    var vp2=page.getViewport({scale:scale});
+    var cv=document.createElement('canvas');
+    cv.width=Math.round(vp2.width); cv.height=Math.round(vp2.height);
+    return page.render({canvasContext:cv.getContext('2d'), viewport:vp2}).promise
+      .then(function(){ openRasterSource(cv, cv.width, cv.height, f.name+'（1ページ目）', null, null); });
+  }).catch(function(){
+    failView('PDFを読めませんでした（オフライン時は表示ライブラリを取得できません。PNG/JPGに変換してお試しください）');
+  });
+}
+
+/* ---- キャリブレーション操作 ---- */
+document.getElementById('b-calib').addEventListener('click',function(){
+  var an=STATE.an; if(!an||an.route!=='raster') return;
+  STATE.calibMode=!STATE.calibMode;
+  this.textContent=STATE.calibMode?'クリック待ち：寸法が分かる2点を押してください':'縮尺を合わせる（2点クリック）';
+  if(STATE.calibMode){
+    an.calibPts=[];
+    document.getElementById('calib-in').classList.remove('on');
+    document.getElementById('calib-dist').value='';   // 前の図面の距離を引き継がない
+    drawRaster(an);
+  }
+});
+document.getElementById('b-autocalib').addEventListener('click',function(){
+  var an=STATE.an, m=STATE.meta;
+  if(!an||!m||!m.calibP1) return;
+  var f=an.proc.scaleFromNat;
+  an.calibPts=[[m.calibP1[0]*f, m.calibP1[1]*f],[m.calibP2[0]*f, m.calibP2[1]*f]];
+  document.getElementById('calib-dist').value=m.calibDist;
+  document.getElementById('calib-in').classList.add('on');
+  drawRaster(an);
+  setStatus('デモ用に寸法線の両端を自動指定しました。距離を確認して「確定」を押してください。');
+});
+document.getElementById('calib-ok').addEventListener('click',function(){
+  var an=STATE.an; if(!an||an.calibPts.length!==2) return;
+  var d=parseFloat(document.getElementById('calib-dist').value);
+  if(!isFinite(d)||d<=0){ setStatus('<span style="color:#b3261e;">距離をmで入力してください</span>'); return; }
+  var px=Math.hypot(an.calibPts[1][0]-an.calibPts[0][0], an.calibPts[1][1]-an.calibPts[0][1]);
+  if(px<5){ setStatus('<span style="color:#b3261e;">2点が近すぎます。離れた2点（寸法線の両端など）をクリックし直してください</span>'); return; }
+  an.pxPerM=px/d;
+  STATE.calibMode=false;
+  document.getElementById('b-calib').textContent='縮尺を合わせる（2点クリック）';
+  document.getElementById('calib-in').classList.remove('on');
+  refreshRaster();
+  setStatus('縮尺を設定：'+an.pxPerM.toFixed(2)+' px/m（'+px.toFixed(0)+'px = '+d+'m）。以降この図面は実寸で測れます。');
+});
+</script>
+<script>
+/* =======================================================================
+   Part 7｜割付エンジン（前デモ WARITSUKE から移植・ロジックは同一）
+   ======================================================================= */
+var MASTER = {
+  u: {
+    label:'U形側溝', unit:'本', std:0.6,          // 定尺600mm（JIS A 5372 附属書E）
+    shape:'u_ditch',
+    sizes:{
+      '240':{inW:240,inH:240,t:60,  L:600, kg:55,  price:4800,  lidKg:22, lidPrice:2600},
+      '300':{inW:300,inH:300,t:60,  L:600, kg:71,  price:5900,  lidKg:31, lidPrice:3200},
+      '360':{inW:360,inH:360,t:70,  L:600, kg:90,  price:7400,  lidKg:38, lidPrice:3900},
+      '450':{inW:450,inH:450,t:70,  L:600, kg:131, price:10800, lidKg:52, lidPrice:5200},
+      '600':{inW:600,inH:600,t:80,  L:600, kg:196, price:16500, lidKg:74, lidPrice:7400}
+    }
+  },
+  box: {
+    label:'ボックスカルバート', unit:'基', std:2.0,
+    shape:'box',
+    sizes:{
+      '1000×1000':{inW:1000,inH:1000,t:120, L:2000, kg:3160, price:148000},
+      '1500×1500':{inW:1500,inH:1500,t:150, L:2000, kg:5170, price:238000},
+      '2000×2000':{inW:2000,inH:2000,t:200, L:2000, kg:7780, price:352000}
+    }
+  },
+  lwall: {
+    label:'L型擁壁', unit:'個', std:1.0,
+    shape:'retaining',
+    sizes:{
+      'H1000':{H:1000,base:750, t:120, L:1000, kg:910,  price:36000},
+      'H1500':{H:1500,base:1050,t:150, L:1000, kg:1450, price:52000},
+      'H2000':{H:2000,base:1350,t:180, L:1000, kg:2170, price:74000}
+    }
+  }
+};
+var SUB = {
+  gravel:  {name:'基礎砕石（C-40）', unit:'m³', price:5200},
+  mortar:  {name:'敷モルタル',       unit:'m³', price:22000},
+  joint:   {name:'目地材',           unit:'箇所', price:180},
+  backfill:{name:'裏込め砕石',       unit:'m³', price:4800},
+  manhole: {name:'集水桝（現場打ち共）', unit:'箇所', price:38000}
+};
+var TRUCK_KG = 10000;
+var HUMAN_KG = 25;
+
+function calc(inp){
+  var m = MASTER[inp.kind], d = m.sizes[inp.size];
+  var std = m.std;
+  var L = inp.len;
+
+  var manholeW = 0.6;
+  // 桝の占有幅の合計が延長を超える入力は物理的に不成立 → 収まる数へ丸めて警告する
+  var manholeMax = Math.floor(L / manholeW + 1e-9);
+  var manholeClamped = false;
+  if (inp.manhole > manholeMax){ inp.manhole = manholeMax; manholeClamped = true; }
+  var netL = Math.max(0, L - inp.manhole * manholeW);
+
+  // 桝で区切られた区間ごとに割り付ける（桝位置は等間隔と仮定。実運用は図面の実位置で再計算）
+  // 各区間: 標準品 floor(区間長/定尺) ＋ 端数があればその区間に短切品1本。
+  // 短切品は「追加」ではなく区間の端数そのもの＝合計延長は必ずLに一致する。
+  var nSeg = inp.manhole + 1;
+  var segLen = netL / nSeg;
+  var segs = [], full = 0, cut = 0;
+  for (var si = 0; si < nSeg; si++){
+    var fl = Math.floor(segLen / std + 1e-9);
+    var rm = +(segLen - fl * std).toFixed(3);
+    if (rm > 0.001) cut++;
+    segs.push({full: fl, rem: rm});
+    full += fl;
+  }
+  var rem = segs[nSeg - 1].rem;
+
+  var skew = 0, skewAngle = 0;
+  if (inp.radius > 0){
+    skewAngle = (std / inp.radius) * 180 / Math.PI;
+    if (skewAngle > 0.5) skew = full;
+  }
+  var stdCount = Math.max(0, full - skew);
+  var total = stdCount + cut + skew;
+
+  var unitKg = d.kg;
+  // 質量：短切品は実長比で計上（定尺質量のまま数えると総質量・運搬台数が過大になる）
+  var cutLenSum = 0;
+  segs.forEach(function(s){ if(s.rem > 0.001) cutLenSum += s.rem; });
+  var fullEq = (stdCount + skew) + cutLenSum / std;      // 定尺換算本数
+  var totalKg = fullEq * unitKg + (m===MASTER.u ? fullEq * d.lidKg : 0);
+  var trucks = Math.ceil(totalKg / TRUCK_KG);
+  var needCrane = unitKg > HUMAN_KG * 2;
+
+  var outW = (inp.kind==='lwall') ? d.base/1000 : (d.inW + d.t*2)/1000;
+  var gravelT = 0.10, mortarT = 0.03;
+  var gravel = +(outW * gravelT * L).toFixed(2);
+  var mortar = +(outW * mortarT * L).toFixed(2);
+  var joints = Math.max(0, total - nSeg);   // 目地は区間の中の製品間のみ（桝との取り合いは目地材ではない）
+  var backfill = (inp.kind==='lwall') ? +(0.5 * (d.H/1000) * L).toFixed(2) : 0;
+
+  var items = [];
+  items.push({grp:'製品'});
+  items.push({n:m.label+'（標準品）', s:inp.size, u:m.unit, q:stdCount, p:d.price});
+  if (cut)  items.push({n:m.label+'（短切品）', s:inp.size, u:m.unit, q:cut,  p:Math.round(d.price*1.35), note:'端数・桝まわり'});
+  if (skew) items.push({n:m.label+'（斜切品）', s:inp.size, u:m.unit, q:skew, p:Math.round(d.price*1.5), note:'曲線部 R='+inp.radius+'m'});
+  if (inp.kind==='u') items.push({n:'側溝ふた', s:inp.size, u:'枚', q:total, p:d.lidPrice});
+
+  items.push({grp:'付随して必ず要るもの（拾い漏れが起きる場所）'});
+  items.push({n:SUB.gravel.name,  s:'t=100mm', u:SUB.gravel.unit,  q:gravel, p:SUB.gravel.price});
+  items.push({n:SUB.mortar.name,  s:'t=30mm',  u:SUB.mortar.unit,  q:mortar, p:SUB.mortar.price});
+  items.push({n:SUB.joint.name,   s:'—',       u:SUB.joint.unit,   q:joints, p:SUB.joint.price});
+  if (backfill) items.push({n:SUB.backfill.name, s:'—', u:SUB.backfill.unit, q:backfill, p:SUB.backfill.price});
+  if (inp.manhole) items.push({n:SUB.manhole.name, s:'—', u:SUB.manhole.unit, q:inp.manhole, p:SUB.manhole.price});
+
+  var sum = 0;
+  items.forEach(function(it){ if(!it.grp) sum += it.q * it.p; });
+
+  return {
+    m:m, d:d, std:std, L:L, netL:netL, segs:segs, nSeg:nSeg,
+    full:full, rem:rem, stdCount:stdCount, cut:cut, skew:skew, total:total,
+    skewAngle:skewAngle, manholeClamped:manholeClamped, manholeMax:manholeMax,
+    unitKg:unitKg, totalKg:totalKg, trucks:trucks, needCrane:needCrane,
+    gravel:gravel, mortar:mortar, joints:joints, backfill:backfill,
+    items:items, sum:sum, inp:inp
+  };
+}
+
+/* ---- SVG作図（前デモと同一） ---- */
+var NS='http://www.w3.org/2000/svg';
+function el(t,a){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);return e;}
+function txt(x,y,s,o){var t=el('text',{x:x,y:y,'font-size':(o&&o.size)||9,'fill':(o&&o.fill)||'#12161b',
+  'font-family':(o&&o.mono)?'Oswald, sans-serif':'Noto Sans JP, sans-serif','text-anchor':(o&&o.anchor)||'start',
+  'font-weight':(o&&o.bold)?'700':'400'});t.textContent=s;return t;}
+
+function titleBlock(svg, W, H, r, name){
+  var bw=250, bh=54, x=W-bw-8, y=H-bh-8;
+  svg.appendChild(el('rect',{x:x,y:y,width:bw,height:bh,fill:'#fff',stroke:'#12161b','stroke-width':1}));
+  svg.appendChild(el('line',{x1:x,y1:y+18,x2:x+bw,y2:y+18,stroke:'#12161b','stroke-width':.6}));
+  svg.appendChild(el('line',{x1:x,y1:y+36,x2:x+bw,y2:y+36,stroke:'#12161b','stroke-width':.6}));
+  svg.appendChild(el('line',{x1:x+62,y1:y,x2:x+62,y2:y+bh,stroke:'#12161b','stroke-width':.6}));
+  svg.appendChild(txt(x+6,y+13,'名　称',{size:8.5,fill:'#5b636c'}));
+  svg.appendChild(txt(x+68,y+13,name,{size:9,bold:true}));
+  svg.appendChild(txt(x+6,y+31,'縮　尺',{size:8.5,fill:'#5b636c'}));
+  svg.appendChild(txt(x+68,y+31,'S=1:'+r.scale,{size:9,mono:true}));
+  svg.appendChild(txt(x+6,y+49,'日　付',{size:8.5,fill:'#5b636c'}));
+  svg.appendChild(txt(x+68,y+49,r.today,{size:9,mono:true}));
+  svg.appendChild(txt(x+150,y+31,'株式会社 ○○',{size:9,bold:true}));
+  svg.appendChild(txt(x+150,y+49,'自動作図：WARITSUKE',{size:7.5,fill:'#1c5fa8'}));
+}
+function dimLine(svg,x1,y,x2,label){
+  svg.appendChild(el('line',{x1:x1,y1:y,x2:x2,y2:y,stroke:'#1c5fa8','stroke-width':.7}));
+  svg.appendChild(el('line',{x1:x1,y1:y-4,x2:x1,y2:y+4,stroke:'#1c5fa8','stroke-width':.7}));
+  svg.appendChild(el('line',{x1:x2,y1:y-4,x2:x2,y2:y+4,stroke:'#1c5fa8','stroke-width':.7}));
+  svg.appendChild(txt((x1+x2)/2,y-6,label,{size:9,anchor:'middle',fill:'#1c5fa8',mono:true,bold:true}));
+}
+
+function drawPlan(r){
+  var W=820, H=430;
+  var svg=el('svg',{viewBox:'0 0 '+W+' '+H,width:'100%'});
+  svg.appendChild(el('rect',{x:0,y:0,width:W,height:H,fill:'#fff'}));
+  svg.appendChild(el('rect',{x:8,y:8,width:W-16,height:H-16,fill:'none',stroke:'#12161b','stroke-width':1.2}));
+
+  var mx=46, drawW=W-mx*2-60, my=96, barH=40;
+  r.scale = Math.max(10, Math.round(r.L*1000/drawW/10)*10);
+
+  svg.appendChild(txt(mx,38,'平 面 図（製品割付）',{size:13,bold:true}));
+  svg.appendChild(txt(mx,54,r.inp.name,{size:10,fill:'#5b636c'}));
+
+  var COL={std:'#1c5fa8',cut:'#c2410c',skew:'#7c3aed',mh:'#12161b'};
+  var isSkew = r.skew>0;
+  var mainCol = isSkew ? COL.skew : COL.std;
+
+  svg.appendChild(txt(mx,my-12,'起点 No.0',{size:8.5,fill:'#5b636c'}));
+  svg.appendChild(txt(mx+drawW,my-12,'終点',{size:8.5,fill:'#5b636c',anchor:'end'}));
+
+  // 区間＝calcのsegsそのもの（ラベルの本数は数量表と同じ数字になる）
+  var segArr=r.segs, nMh=r.inp.manhole;
+  var mhW=8, totalMhW=nMh*mhW, segW=(drawW-totalMhW)/segArr.length;
+  var x=mx;
+  for(var k2=0;k2<segArr.length;k2++){
+    var sg=segArr[k2], hasCut=sg.rem>0.001;
+    var cutW=hasCut?Math.min(7,Math.max(segW-2,0)):0;       // 区間が細くても負の幅にしない
+    svg.appendChild(el('rect',{x:x,y:my,width:Math.max(segW-cutW,1),height:barH,fill:'#fff',stroke:mainCol,'stroke-width':1.1}));
+    var pitch=7;
+    for(var xx=x+pitch; xx<x+segW-cutW-1; xx+=pitch){
+      svg.appendChild(el('line',{x1:xx,y1:my+1,x2:xx,y2:my+barH-1,stroke:mainCol,'stroke-width':.5,opacity:.4}));
+    }
+    svg.appendChild(txt(x+(segW-cutW)/2, my+barH/2+3.5,
+      sg.full+r.m.unit+(hasCut?'＋短切1':''), {size:9,anchor:'middle',fill:mainCol,bold:true,mono:true}));
+    if(hasCut && cutW>0){
+      svg.appendChild(el('rect',{x:x+segW-cutW,y:my,width:cutW,height:barH,fill:COL.cut,opacity:.55}));
+    }
+    x += segW;
+    if(k2<nMh){
+      svg.appendChild(el('rect',{x:x,y:my-7,width:mhW,height:barH+14,fill:'#12161b'}));
+      svg.appendChild(txt(x+mhW/2, my-12, '桝', {size:8,anchor:'middle',fill:'#12161b',bold:true}));
+      x += mhW;
+    }
+  }
+  svg.appendChild(el('line',{x1:mx-16,y1:my+barH/2,x2:mx+drawW+16,y2:my+barH/2,
+    stroke:'#c2410c','stroke-width':.6,'stroke-dasharray':'12 3 2 3',opacity:.7}));
+  dimLine(svg, mx, my+barH+38, mx+drawW, 'L = '+r.L.toFixed(1)+' m');
+
+  var dy=232, dh=44, dmx=mx;
+  svg.appendChild(txt(dmx, dy-16, '部分詳細図（終端部）　S=1:20', {size:10.5,bold:true}));
+  var fullN=r.stdCount+r.skew;                       // 定尺で入る本数（標準＋斜切）
+  var pw2=64, gap=2, showN=Math.min(3, fullN);       // 実本数より多く描かない
+  for(var i=0;i<showN;i++){
+    var px=dmx+i*(pw2+gap);
+    svg.appendChild(el('rect',{x:px,y:dy,width:pw2,height:dh,fill:'#fff',stroke:mainCol,'stroke-width':1.2}));
+    svg.appendChild(el('rect',{x:px+7,y:dy+7,width:pw2-14,height:dh-14,fill:mainCol,opacity:.10,stroke:mainCol,'stroke-width':.5}));
+    svg.appendChild(txt(px+pw2/2, dy+dh/2+3.5, (r.std*1000).toFixed(0), {size:9,anchor:'middle',fill:mainCol,mono:true,bold:true}));
+  }
+  var lastX=dmx+showN*(pw2+gap);
+  if(r.rem>0.001){
+    var cw=pw2*(r.rem/r.std);
+    svg.appendChild(el('rect',{x:lastX,y:dy,width:cw,height:dh,fill:'#fff',stroke:COL.cut,'stroke-width':1.5}));
+    svg.appendChild(el('rect',{x:lastX+4,y:dy+7,width:Math.max(cw-8,2),height:dh-14,fill:COL.cut,opacity:.14,stroke:'none'}));
+    svg.appendChild(el('path',{d:'M '+(lastX+cw)+' '+dy+' l -5 8 l 10 8 l -10 8 l 10 8 l -5 12',
+      fill:'none',stroke:COL.cut,'stroke-width':1.2}));
+    dimLine(svg, lastX, dy+dh+22, lastX+cw, (r.rem*1000).toFixed(0)+' mm');
+    svg.appendChild(txt(lastX+cw+12, dy+dh/2+4, '← 短切品（現場合わせ／工場切断）', {size:9,fill:COL.cut,bold:true}));
+  }
+  if(showN>0){
+    dimLine(svg, dmx, dy+dh+22, dmx+showN*(pw2+gap)-gap,
+      (r.skew>0?'斜切品':'標準品')+' @'+(r.std*1000).toFixed(0)+' × '+fullN+r.m.unit);
+  }
+
+  var ny=dy+dh+56;
+  if(r.skew>0){
+    svg.appendChild(txt(dmx, ny, '曲線部 R='+r.inp.radius+'m ／ 製品1本あたりの折れ角 '+r.skewAngle.toFixed(2)+'° → 目地で吸収できず、全数を斜切品で製作',
+      {size:9,fill:COL.skew,bold:true}));
+    ny+=15;
+  }
+  if(r.inp.manhole>0){
+    svg.appendChild(txt(dmx, ny, '集水桝 '+r.inp.manhole+'箇所で '+r.nSeg+'区間に分割（等間隔と仮定）。各区間の端数を短切品で調整＝計 '+r.cut+' '+r.m.unit,
+      {size:9,fill:COL.cut}));
+    ny+=15;
+  }
+  var memo = '標準品 '+r.stdCount+' '+r.m.unit+'　／　短切品 '+r.cut+' '+r.m.unit+
+             (r.skew?('　／　斜切品 '+r.skew+' '+r.m.unit):'')+
+             '　／　合計 '+r.total+' '+r.m.unit;
+  svg.appendChild(txt(dmx, H-30, memo, {size:10.5,bold:true}));
+
+  titleBlock(svg, W, H, r, r.m.label+' 割付図（平面）');
+  return svg;
+}
+
+function drawProfile(r){
+  var W=820, H=430;
+  r.scale = Math.max(10, Math.round(r.L*1000/(W-120)/10)*10);   // 表題欄用の名目縮尺（平面図と同じ算出式）
+  var svg=el('svg',{viewBox:'0 0 '+W+' '+H,width:'100%'});
+  svg.appendChild(el('rect',{x:0,y:0,width:W,height:H,fill:'#fff'}));
+  svg.appendChild(el('rect',{x:8,y:8,width:W-16,height:H-16,fill:'none',stroke:'#12161b','stroke-width':1.2}));
+  svg.appendChild(txt(46,42,'縦 断 図',{size:13,bold:true}));
+  svg.appendChild(txt(46,58,'勾配 i = '+r.inp.grade+' %　（起点側が高い）',{size:10,fill:'#5b636c'}));
+
+  var mx=60, drawW=W-mx*2, y0=160, drop=Math.min(150, r.L*(r.inp.grade/100)*(drawW/r.L)*3);
+
+  svg.appendChild(el('line',{x1:mx,y1:y0-40,x2:mx+drawW,y2:y0-40+drop,stroke:'#8b939b','stroke-width':1,'stroke-dasharray':'5 3'}));
+  svg.appendChild(txt(mx+6,y0-46,'地表面',{size:8.5,fill:'#8b939b'}));
+
+  var n=Math.min(r.total, 60), unitW=drawW/n, h=26;
+  for(var i=0;i<n;i++){
+    var x=mx+i*unitW, yy=y0+(drop*i/n);
+    svg.appendChild(el('rect',{x:x+.5,y:yy,width:Math.max(unitW-1,2),height:h,fill:'#fff',stroke:'#1c5fa8','stroke-width':.9}));
+    svg.appendChild(el('rect',{x:x+.5,y:yy+4,width:Math.max(unitW-1,2),height:h-9,fill:'#1c5fa8',opacity:.10}));
+  }
+  svg.appendChild(el('path',{d:'M '+mx+' '+(y0+h)+' L '+(mx+drawW)+' '+(y0+h+drop)+' L '+(mx+drawW)+' '+(y0+h+drop+12)+' L '+mx+' '+(y0+h+12)+' Z',
+    fill:'#e3e7ea',stroke:'#8b939b','stroke-width':.6}));
+  svg.appendChild(txt(mx+drawW+4,y0+h+drop+8,'基礎砕石 t=100',{size:8,fill:'#5b636c'}));
+
+  svg.appendChild(el('line',{x1:mx+40,y1:y0-40+5,x2:mx+40,y2:y0,stroke:'#1c5fa8','stroke-width':.7}));
+  svg.appendChild(txt(mx+46,y0-16,'土被り '+r.inp.cover+' m',{size:9,fill:'#1c5fa8',mono:true}));
+
+  dimLine(svg, mx, y0+h+drop+40, mx+drawW, 'L = '+r.L.toFixed(1)+' m');
+  svg.appendChild(txt(46,H-32,'勾配 '+r.inp.grade+'% ／ 高低差 '+(r.L*r.inp.grade/100).toFixed(2)+' m ／ 活荷重 '+r.inp.load,{size:10,bold:true}));
+
+  titleBlock(svg, W, H, r, r.m.label+' 割付図（縦断）');
+  return svg;
+}
+
+function drawSection(r){
+  var W=820, H=430;
+  var svg=el('svg',{viewBox:'0 0 '+W+' '+H,width:'100%'});
+  svg.appendChild(el('rect',{x:0,y:0,width:W,height:H,fill:'#fff'}));
+  svg.appendChild(el('rect',{x:8,y:8,width:W-16,height:H-16,fill:'none',stroke:'#12161b','stroke-width':1.2}));
+  svg.appendChild(txt(46,42,'標 準 断 面 図',{size:13,bold:true}));
+  svg.appendChild(txt(46,58,r.m.label+' 呼び'+r.inp.size,{size:10,fill:'#5b636c'}));
+
+  var d=r.d, cx=W/2, cy=250;
+  var maxmm = (r.inp.kind==='lwall') ? Math.max(d.H,d.base) : Math.max(d.inW+d.t*2, d.inH+d.t*2);
+  var s = 210 / maxmm;
+  r.scale = Math.max(1, Math.round(maxmm/210));    // 表題欄用の名目縮尺
+  function mm(v){return v*s;}
+  var g=el('g',{});
+
+  if(r.inp.kind==='u'){
+    var oW=d.inW+d.t*2, oH=d.inH+d.t;
+    var x0=cx-mm(oW)/2, y0=cy-mm(oH)/2;
+    var pts=[[0,mm(oH)],[mm(oW),mm(oH)],[mm(oW),0],[mm(oW-d.t),0],[mm(oW-d.t),mm(oH-d.t)],[mm(d.t),mm(oH-d.t)],[mm(d.t),0],[0,0]];
+    var dpath='M '+pts.map(function(p){return (x0+p[0])+' '+(y0+p[1]);}).join(' L ')+' Z';
+    g.appendChild(el('path',{d:dpath,fill:'#f4f6f8',stroke:'#0e2a47','stroke-width':1.4}));
+    dimLine(svg, x0, y0+mm(oH)+34, x0+mm(oW), '外幅 '+oW+' mm');
+    dimLine(svg, x0+mm(d.t), y0-16, x0+mm(oW-d.t), '内のり幅 '+d.inW+' mm');
+    svg.appendChild(txt(x0-12, y0+mm(oH)/2, '内のり高さ', {size:8.5,anchor:'end',fill:'#1c5fa8'}));
+    svg.appendChild(txt(x0-12, y0+mm(oH)/2+13, d.inH+' mm', {size:9,anchor:'end',fill:'#1c5fa8',mono:true,bold:true}));
+    svg.appendChild(txt(x0+mm(oW)+14, y0+8, '肉厚 '+d.t+' mm', {size:9,fill:'#1c5fa8',mono:true}));
+  } else if(r.inp.kind==='box'){
+    var W2=d.inW+d.t*2, H2=d.inH+d.t*2;
+    var bx=cx-mm(W2)/2, by=cy-mm(H2)/2;
+    g.appendChild(el('rect',{x:bx,y:by,width:mm(W2),height:mm(H2),fill:'#f4f6f8',stroke:'#0e2a47','stroke-width':1.4}));
+    g.appendChild(el('rect',{x:bx+mm(d.t),y:by+mm(d.t),width:mm(d.inW),height:mm(d.inH),fill:'#fff',stroke:'#0e2a47','stroke-width':1.2}));
+    dimLine(svg, bx, by+mm(H2)+34, bx+mm(W2), '外幅 '+W2+' mm');
+    dimLine(svg, bx+mm(d.t), by-16, bx+mm(d.t)+mm(d.inW), '内空 '+d.inW+' mm');
+    svg.appendChild(txt(bx+mm(W2)+14, by+14, '肉厚 '+d.t+' mm', {size:9,fill:'#1c5fa8',mono:true}));
+  } else {
+    var LH=d.H, LB=d.base;
+    var lx=cx-mm(LB)/2, ly=cy-mm(LH)/2;
+    var lp='M '+lx+' '+(ly+mm(LH))+' L '+(lx+mm(LB))+' '+(ly+mm(LH))+' L '+(lx+mm(LB))+' '+(ly+mm(LH)-mm(d.t))+
+           ' L '+(lx+mm(d.t))+' '+(ly+mm(LH)-mm(d.t))+' L '+(lx+mm(d.t))+' '+ly+' L '+lx+' '+ly+' Z';
+    g.appendChild(el('path',{d:lp,fill:'#f4f6f8',stroke:'#0e2a47','stroke-width':1.4}));
+    dimLine(svg, lx, ly+mm(LH)+34, lx+mm(LB), '底版幅 '+LB+' mm');
+    svg.appendChild(txt(lx-12, ly+mm(LH)/2, '高さ', {size:8.5,anchor:'end',fill:'#1c5fa8'}));
+    svg.appendChild(txt(lx-12, ly+mm(LH)/2+13, LH+' mm', {size:9,anchor:'end',fill:'#1c5fa8',mono:true,bold:true}));
+  }
+  svg.appendChild(g);
+
+  svg.appendChild(txt(46, H-52, '1'+r.m.unit+'あたり質量 '+r.unitKg.toLocaleString('ja-JP')+' kg', {size:11,bold:true}));
+  svg.appendChild(txt(46, H-34, r.needCrane
+      ? '→ 人力での据付は不可。バックホウ等の重機が必要です。'
+      : '→ 2人での人力据付が可能な範囲です。',
+    {size:10, fill: r.needCrane ? '#b3261e' : '#0f7b4f', bold:true}));
+
+  titleBlock(svg, W, H, r, r.m.label+' 標準断面図');
+  return svg;
+}
+
+/* ---- 画面の描画（STEP3） ---- */
+var cur=null, tab='plan';
+
+function sizeOptions(){
+  var kind=document.getElementById('i-kind').value;
+  var sel=document.getElementById('i-size');
+  sel.innerHTML='';
+  var sizes=MASTER[kind].sizes;
+  Object.keys(sizes).forEach(function(k){
+    var o=document.createElement('option'); o.value=k; o.textContent=k; sel.appendChild(o);
+  });
+  sel.value = kind==='u' ? '300' : Object.keys(sizes)[0];
+}
+function fmt(n){ return Number(n).toLocaleString('ja-JP'); }
+
+function render(){
+  var r=cur;
+  var kpi=document.getElementById('kpi');
+  kpi.innerHTML='';
+  function card(k,v,cls,unit){
+    var d=document.createElement('div');
+    d.innerHTML='<div class="k">'+k+'</div><div class="v '+(cls||'')+'">'+v+(unit?'<small>'+unit+'</small>':'')+'</div>';
+    kpi.appendChild(d);
+  }
+  card('製品 合計', fmt(r.total), '', ' '+r.m.unit);
+  card('うち 短切・斜切', fmt(r.cut+r.skew), (r.cut+r.skew)>0?'warn':'', ' '+r.m.unit);
+  card('総質量', fmt(Math.round(r.totalKg)), '', ' kg');
+  card('運搬（10t車）', fmt(r.trucks), '', ' 台');
+
+  var al=document.getElementById('alerts');
+  al.innerHTML='';
+  function alertBox(cls,t,b){
+    var d=document.createElement('div'); d.className='alert '+cls;
+    d.innerHTML='<b>'+t+'</b>'+b; al.appendChild(d);
+  }
+  if(r.manholeClamped){
+    alertBox('', '桝が延長に収まりません（'+r.manholeMax+'箇所に丸めました）',
+      '桝1箇所の占有幅 0.6m × 入力箇所数が施工延長を超えています。<b>収まる最大数 '+r.manholeMax+' 箇所</b>として計算しました。桝数か延長を見直してください。');
+  }
+  if(r.total===0){
+    alertBox('', '製品が1'+r.m.unit+'も入りません',
+      '桝を差し引いた正味延長が定尺未満です。<b>この数量表・図面は空</b>になります。延長・桝数を見直してください。');
+  }
+  if(r.needCrane){
+    alertBox('', '重機が要ります（人力据付は不可）',
+      '1'+r.m.unit+'あたり '+fmt(r.unitKg)+' kg。人が持てる重さを超えています。据付にバックホウ等が必要で、<b>この手配漏れが工程遅れの原因</b>になります。');
+  } else {
+    alertBox('ok', '人力で据付できます', '1'+r.m.unit+'あたり '+fmt(r.unitKg)+' kg。2人での据付が可能な範囲です。');
+  }
+  if(r.cut>0){
+    alertBox('info', '端数の短切品 '+r.cut+' '+r.m.unit+'（'+r.nSeg+'区間中'+r.cut+'区間で発生）',
+      '定尺 '+r.std.toFixed(1)+' m で割り切れない端数を、<b>区間ごとに短切品1'+r.m.unit+'</b>で調整しました。'+
+      '短切品は追加ではなく端数そのものなので、<b>合計延長は L に一致</b>します。手計算だとここを落として数量が合わなくなります。');
+  }
+  if(r.skew>0){
+    alertBox('info', '曲線部に斜切品が要ります（'+r.skew+' '+r.m.unit+'）',
+      'R='+r.inp.radius+'m だと製品1本あたり <b>'+r.skewAngle.toFixed(2)+'°</b> 折れます。目地では吸収できないため、曲線に合わせた斜切品が必要です。');
+  }
+  if(r.inp.manhole>0){
+    alertBox('info', '桝 '+r.inp.manhole+' 箇所 → '+r.nSeg+' 区間に分割して割付',
+      '桝の占有幅 0.6m を延長から差し引き、区間ごとに割り付けています。このデモでは<b>桝位置を等間隔と仮定</b>。実運用では図面上の実位置で区間ごとに再計算します。');
+  }
+
+  var tb=document.querySelector('#qtable tbody');
+  tb.innerHTML='';
+  r.items.forEach(function(it){
+    var tr=document.createElement('tr');
+    if(it.grp){
+      tr.className='grp';
+      tr.innerHTML='<td colspan="4">'+it.grp+'</td>';
+    }else{
+      tr.innerHTML='<td>'+it.n+(it.note?'<div class="note">'+it.note+'</div>':'')+'</td>'+
+        '<td>'+it.s+'</td><td>'+it.u+'</td><td class="num">'+fmt(it.q)+'</td>';
+    }
+    tb.appendChild(tr);
+  });
+
+  var est=document.getElementById('est');
+  var tax=Math.round(r.sum*0.1);
+  est.innerHTML=
+    '<div class="row"><span>製品・材料 小計</span><span>'+fmt(r.sum)+' 円</span></div>'+
+    '<div class="row"><span>消費税（10%）</span><span>'+fmt(tax)+' 円</span></div>'+
+    '<div class="row total"><span>合計</span><span class="v">'+fmt(r.sum+tax)+' 円</span></div>'+
+    '<div class="cap">単価はデモ用の仮の数値です。実運用では御社の単価表を読み込みます。運搬費・据付費・施工費は含みません。</div>';
+
+  drawTab();
+}
+
+function drawTab(){
+  var host=document.getElementById('svg-host'), s3=document.getElementById('stage3d');
+  host.innerHTML='';
+  if(tab==='d3'){
+    host.style.display='none'; s3.style.display='block';
+    if(window.WT3D && window.WT3D.ready){ window.WT3D.show(cur); }
+    else {
+      // three.js（CDN）がまだ or 読み込み失敗 → 無言の白画面にしない
+      var h3=s3.querySelector('.hint3d');
+      if(h3) h3.textContent='3D表示を読み込んでいます…';
+      setTimeout(function(){
+        if(tab==='d3' && !(window.WT3D && window.WT3D.ready) && h3){
+          h3.textContent='3D表示を読み込めませんでした（通信環境をご確認ください）。図面・数量表はこのまま使えます。';
+        }
+      }, 4000);
+    }
+    return;
+  }
+  host.style.display='block'; s3.style.display='none';
+  if(window.WT3D && window.WT3D.ready) window.WT3D.hide();
+  var svg = tab==='plan' ? drawPlan(cur) : tab==='prof' ? drawProfile(cur) : drawSection(cur);
+  host.appendChild(svg);
+}
+function setTab(t){
+  tab=t;
+  document.querySelectorAll('.draw-tabs button').forEach(function(x){
+    x.classList.toggle('on', x.getAttribute('data-tab')===t);
+  });
+  drawTab();
+}
+
+function run(){
+  var t0=performance.now();
+  var inp={
+    name:  document.getElementById('i-name').value || '（工事名なし）',
+    kind:  document.getElementById('i-kind').value,
+    size:  document.getElementById('i-size').value,
+    len:   Math.max(1, parseFloat(document.getElementById('i-len').value)||1),
+    grade: parseFloat(document.getElementById('i-grade').value)||0,
+    radius:parseFloat(document.getElementById('i-radius').value)||0,
+    cover: parseFloat(document.getElementById('i-cover').value)||0,
+    load:  document.getElementById('i-load').value,
+    manhole: Math.max(0, parseInt(document.getElementById('i-manhole').value)||0)
+  };
+  cur=calc(inp);
+  cur.today = new Date().toLocaleDateString('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit'});
+  render();
+  var ms=(performance.now()-t0);
+  document.getElementById('runtime').textContent='図面読み取り → 割付・作図まで、このページ内で完結（今回 '+ms.toFixed(0)+' ms／手作業なら1件2〜3時間）';
+}
+
+function toCSV(){
+  var rows=[['種別','規格','単位','数量','単価','金額']];
+  cur.items.forEach(function(it){
+    if(it.grp){ rows.push(['【'+it.grp+'】','','','','','']); return; }
+    rows.push([it.n, it.s, it.u, it.q, it.p, it.q*it.p]);
+  });
+  rows.push([]);
+  rows.push(['小計','','','','',cur.sum]);
+  var csv='﻿'+rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(',');}).join('\r\n');
+  dl(new Blob([csv],{type:'text/csv'}), '数量表_'+cur.inp.name+'.csv');
+}
+
+function toDXF(){
+  var L=[];
+  function P(c,v){L.push(c);L.push(String(v));}
+  // 非ASCII文字は \U+XXXX 形式に（コードページ非依存でCADが正しく表示できる）
+  function escDxf(s){
+    return String(s).replace(/[^\x20-\x7E]/g, function(ch){
+      var cp=ch.charCodeAt(0).toString(16).toUpperCase();
+      while(cp.length<4) cp='0'+cp;
+      return '\\U+'+cp;
+    });
+  }
+  P(0,'SECTION'); P(2,'HEADER');
+  P(9,'$INSUNITS'); P(70,'4');                       // 図面単位=mm を宣言
+  P(0,'ENDSEC');
+  P(0,'SECTION'); P(2,'ENTITIES');
+  function line(x1,y1,x2,y2,layer){
+    P(0,'LINE'); P(8,layer||'0');
+    P(10,x1.toFixed(2)); P(20,y1.toFixed(2)); P(30,'0.0');
+    P(11,x2.toFixed(2)); P(21,y2.toFixed(2)); P(31,'0.0');
+  }
+  function rect(x,y,w,h,layer){
+    line(x,y,x+w,y,layer); line(x+w,y,x+w,y+h,layer);
+    line(x+w,y+h,x,y+h,layer); line(x,y+h,x,y,layer);
+  }
+  function text(x,y,h,s,layer){
+    P(0,'TEXT'); P(8,layer||'0');
+    P(10,x.toFixed(2)); P(20,y.toFixed(2)); P(30,'0.0');
+    P(40,h.toFixed(1)); P(1,escDxf(s));
+  }
+  // 区間モデルのまま実寸(mm)で並べる：標準/斜切は定尺、短切は端数の実長、桝は600mm角。
+  // → 図面上の全長が施工延長Lと厳密に一致する
+  var d=cur.d, m=cur.m;
+  var w = (cur.inp.kind==='lwall') ? d.base : d.inW+d.t*2;
+  var stdLen=(m.std*1000), mhLen=600;
+  var prodLayer = cur.skew>0 ? 'SKEW' : 'STD';
+  var x=0;
+  cur.segs.forEach(function(sg, si){
+    for(var i=0;i<sg.full;i++){ rect(x, 0, stdLen, w, prodLayer); x+=stdLen; }
+    if(sg.rem>0.001){ rect(x, 0, sg.rem*1000, w, 'CUT'); x+=sg.rem*1000; }
+    if(si<cur.segs.length-1){ rect(x, -100, mhLen, w+200, 'MASU'); x+=mhLen; }
+  });
+  line(-200, w/2, x+200, w/2, 'CENTER');
+  text(0, -300, 120, cur.inp.name, 'TITLE');
+  text(0, -480, 100, m.label+' 呼び'+cur.inp.size+' / L='+cur.L.toFixed(1)+'m / 合計'+cur.total+m.unit, 'TITLE');
+  text(0, -640, 80, '標準品'+cur.stdCount+' 短切'+cur.cut+' 斜切'+cur.skew+'  自動作図: WARITSUKE', 'TITLE');
+  P(0,'ENDSEC'); P(0,'EOF');
+  dl(new Blob([L.join('\r\n')],{type:'application/dxf'}), '割付図_'+cur.inp.name+'.dxf');
+}
+
+function dl(blob,name){
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},400);
+}
+
+document.getElementById('i-kind').addEventListener('change',function(){sizeOptions();run();});
+document.getElementById('i-size').addEventListener('change',run);
+['i-len','i-grade','i-radius','i-cover','i-manhole','i-name','i-load'].forEach(function(id){
+  document.getElementById(id).addEventListener('input',run);
+  document.getElementById(id).addEventListener('change',run);
+});
+document.querySelectorAll('.draw-tabs button').forEach(function(b){
+  b.addEventListener('click',function(){ setTab(b.getAttribute('data-tab')); });
+});
+document.getElementById('o-print').addEventListener('click',function(){
+  // 3Dタブのまま印刷すると白紙になるため、平面図に切り替えてから印刷する
+  var prev=tab;
+  if(prev==='d3') setTab('plan');
+  window.print();
+  if(prev==='d3') setTab('d3');
+});
+// Ctrl+P・ブラウザメニューからの印刷でも3Dタブ白紙を防ぐ
+var printPrevTab=null;
+window.addEventListener('beforeprint',function(){
+  if(tab==='d3'){ printPrevTab='d3'; setTab('plan'); }
+});
+window.addEventListener('afterprint',function(){
+  if(printPrevTab){ setTab(printPrevTab); printPrevTab=null; }
+});
+document.getElementById('o-csv').addEventListener('click',toCSV);
+document.getElementById('o-dxf').addEventListener('click',toDXF);
+
+sizeOptions();
+run();
+window.WT_run=run;
+window.WT_state=function(){return cur;};
+window.WT_handoff=handoff;
+</script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* 自社の3D線画エンジンを流用（断面を押し出して立体にする） */
+function shapeOf(kind, d){
+  var s=new THREE.Shape();
+  if(kind==='u_ditch'){
+    var oW=d.inW+d.t*2, oH=d.inH+d.t;
+    s.moveTo(0,0); s.lineTo(oW,0); s.lineTo(oW,oH); s.lineTo(oW-d.t,oH);
+    s.lineTo(oW-d.t,d.t); s.lineTo(d.t,d.t); s.lineTo(d.t,oH); s.lineTo(0,oH); s.closePath();
+  } else if(kind==='box'){
+    var W=d.inW+d.t*2, H=d.inH+d.t*2;
+    s.moveTo(0,0); s.lineTo(W,0); s.lineTo(W,H); s.lineTo(0,H); s.closePath();
+    var h=new THREE.Path();
+    h.moveTo(d.t,d.t); h.lineTo(d.t,d.t+d.inH); h.lineTo(d.t+d.inW,d.t+d.inH); h.lineTo(d.t+d.inW,d.t); h.closePath();
+    s.holes.push(h);
+  } else {
+    s.moveTo(0,0); s.lineTo(d.base,0); s.lineTo(d.base,d.t);
+    s.lineTo(d.t,d.t); s.lineTo(d.t,d.H); s.lineTo(0,d.H); s.closePath();
+  }
+  return s;
+}
+function addLights(sc){
+  sc.add(new THREE.HemisphereLight(0xffffff,0xf2f4f6,2.15));
+  var d1=new THREE.DirectionalLight(0xffffff,0.30); d1.position.set(2.5,4,3); sc.add(d1);
+  var d2=new THREE.DirectionalLight(0xffffff,0.12); d2.position.set(-3,2,-2.5); sc.add(d2);
+}
+
+var W3={ready:false};
+var rn=null, sc=null, cam=null, ctl=null, grp=null, faceMat=null, edgeMat=null, raf=0, host=null, ro=null;
+
+W3.mount=function(){
+  if(rn) return;
+  host=document.getElementById('stage3d');
+  rn=new THREE.WebGLRenderer({antialias:true});
+  rn.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  rn.setSize(host.clientWidth, host.clientHeight);
+  host.appendChild(rn.domElement);
+  sc=new THREE.Scene(); sc.background=new THREE.Color(0xffffff);
+  cam=new THREE.PerspectiveCamera(38, host.clientWidth/host.clientHeight, 0.05, 500);
+  addLights(sc);
+  faceMat=new THREE.MeshLambertMaterial({color:0xffffff, side:THREE.DoubleSide,
+    polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1});
+  edgeMat=new THREE.LineBasicMaterial({color:0x0e2a47});
+  ctl=new OrbitControls(cam, rn.domElement);
+  ctl.enableDamping=true; ctl.dampingFactor=0.08;
+  ro=new ResizeObserver(function(){
+    if(!rn||!host.clientWidth) return;
+    cam.aspect=host.clientWidth/host.clientHeight; cam.updateProjectionMatrix();
+    rn.setSize(host.clientWidth, host.clientHeight);
+  });
+  ro.observe(host);
+};
+
+function startLoop(){
+  if(raf) return;
+  (function loop(){ raf=requestAnimationFrame(loop); if(ctl)ctl.update(); if(rn)rn.render(sc,cam); })();
+}
+
+var lastSig='';
+W3.show=function(r){
+  W3.mount();
+  startLoop();
+  var show=Math.min(r.total, 60);
+  // ヒント文を実状態に合わせて戻す（「読み込んでいます…」の残留防止）
+  var h3=host.querySelector('.hint3d');
+  if(h3) h3.textContent = show>0
+    ? 'ドラッグで回転／ホイールで拡大・縮小'
+    : '製品が0'+r.m.unit+'のため表示できる立体がありません（延長・桝数を確認してください）';
+  var sig=r.m.shape+'|'+r.inp.size+'|'+show;
+  if(sig===lastSig && grp) return;                 // 同じ形・同じ本数なら作り直さない（入力のたびのカメラリセット防止）
+  var sameGeo=(sig.split('|').slice(0,2).join('|')===lastSig.split('|').slice(0,2).join('|'));
+  lastSig=sig;
+
+  if(grp){ sc.remove(grp); grp.traverse(function(o){ if(o.geometry)o.geometry.dispose(); }); grp=null; }
+
+  var d=r.d, kind=r.m.shape;
+  var geo=new THREE.ExtrudeGeometry(shapeOf(kind,d), {depth:(r.std*1000), bevelEnabled:false});
+  geo.center(); geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  var sz=new THREE.Vector3(); geo.boundingBox.getSize(sz);
+
+  var eg=new THREE.EdgesGeometry(geo, 15);
+  grp=new THREE.Group();
+
+  var pitch=sz.z/1000;
+  for(var i=0;i<show;i++){
+    var m=new THREE.Mesh(geo, faceMat);
+    var e=new THREE.LineSegments(eg, edgeMat);
+    m.scale.setScalar(0.001); e.scale.setScalar(0.001);
+    m.position.z = i*pitch; e.position.z = i*pitch;
+    grp.add(m); grp.add(e);
+  }
+  grp.position.z = -(show-1)*pitch/2;
+  sc.add(grp);
+
+  var span=show*pitch, maxd=Math.max(sz.x/1000, sz.y/1000, span);
+  ctl.minDistance=maxd*0.15; ctl.maxDistance=maxd*6;
+  if(!sameGeo){                                    // 製品が変わった時だけカメラを引き直す
+    var dist=maxd/(2*Math.tan(THREE.MathUtils.degToRad(cam.fov)/2))*0.78;
+    cam.position.set(dist*0.62, dist*0.40, dist*0.55);
+    ctl.target.set(0,0,0);
+  }
+  ctl.update();
+};
+
+W3.hide=function(){ if(raf){ cancelAnimationFrame(raf); raf=0; } };   // 他タブ表示中は描画ループを止める
+W3.ready=true;
+window.WT3D=W3;
+// three.jsの読み込みがタブ切替より遅かった場合の追いつき描画
+var onBtn=document.querySelector('.draw-tabs button.on');
+if(onBtn && onBtn.getAttribute('data-tab')==='d3' && window.WT_state && window.WT_state()){
+  W3.show(window.WT_state());
+}
+</script>
+</body>
+</html>

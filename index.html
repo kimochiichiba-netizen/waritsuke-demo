@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:,">
 <title>割付図オートメーション｜コンクリート二次製品メーカー営業向け デモ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -117,6 +118,8 @@
     .wrap{display:block;padding:0;}
     .panel{border:0;}
     .stage{min-height:0;}
+    .panel > h2{color:#000!important;background:#fff!important;border-bottom:1.5px solid #000;}
+    .legend i{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
     @page{size:A3 landscape;margin:8mm;}
   }
 </style>
@@ -134,6 +137,8 @@
 <div class="demo-note">
   <b>デモ画面です。</b>
   規格・寸法・質量はJIS推奨仕様および各社の公開カタログに基づくサンプル値、単価は仮の数値です。実運用では御社の製品マスタと単価表を読み込みます。
+  割付の判定に使うしきい値（目地で吸収できる折れ角 0.5°・桝の占有幅 0.6m・桝位置の等間隔仮定・基礎砕石厚など）もデモ用の代表値です。
+  <b>図面から自動読み取りする新デモ → <a href="reader.html" style="color:#4a3900;">こちら</a></b>
 </div>
 
 <div class="wrap">
@@ -255,7 +260,9 @@
   <b>このデモについて</b><br>
   規格値の出典：U形側溝＝JIS A 5372 附属書E（推奨仕様E-1）に基づく各社公開カタログの寸法・質量表／ボックスカルバート＝全国ボックスカルバート協会規程・活荷重T-25の公開カタログ／L型擁壁＝メーカー公開カタログ。
   いずれも<b>デモ用のサンプル値</b>であり、実運用では御社の製品マスタ（規格・定尺・質量・単価）を読み込んで計算します。<br>
-  単価はすべて仮の数値です。実際の見積単価は反映していません。<br><br>
+  単価はすべて仮の数値です。実際の見積単価は反映していません。<br>
+  割付の判定しきい値（目地の吸収角 0.5°・桝の占有幅 0.6m・桝位置の等間隔仮定・砕石/モルタル厚 等）はデモ用の代表値です。
+  本デモの計算結果をそのまま実工事の数量・見積に使わないでください。実運用では御社の設計基準に合わせて設定し、確認者の承認を挟みます。<br><br>
   <b>株式会社気持ち市場</b>
 </div>
 
@@ -319,16 +326,26 @@ function calc(inp){
 
   // ---- 集水桝が入る分、延長から差し引く（桝は製品ではない） ----
   var manholeW = 0.6;                               // 桝1箇所あたりの占有長さ(m)
+  // 桝の占有幅の合計が延長を超える入力は物理的に不成立 → 収まる数へ丸めて警告する
+  var manholeMax = Math.floor(L / manholeW + 1e-9);
+  var manholeClamped = false;
+  if (inp.manhole > manholeMax){ inp.manhole = manholeMax; manholeClamped = true; }
   var netL = Math.max(0, L - inp.manhole * manholeW);
 
-  // ---- 標準品の本数と端数 ----
-  var full = Math.floor(netL / std + 1e-9);
-  var rem  = +(netL - full * std).toFixed(3);       // 端数(m)
-
-  // ---- 短切品：端数 ＋ 桝の前後（1箇所につき2本の切り合わせが出る） ----
-  var cutFromRem = rem > 0.001 ? 1 : 0;
-  var cutFromMh  = inp.manhole * 2;
-  var cut = cutFromRem + cutFromMh;
+  // ---- 桝で区切られた区間ごとに割り付ける（桝位置は等間隔と仮定） ----
+  // 各区間: 標準品 floor(区間長/定尺) ＋ 端数があればその区間に短切品1本。
+  // 短切品は「追加」ではなく区間の端数そのもの＝合計延長は必ずLに一致する。
+  var nSeg = inp.manhole + 1;
+  var segLen = netL / nSeg;
+  var segs = [], full = 0, cut = 0;
+  for (var si = 0; si < nSeg; si++){
+    var fl = Math.floor(segLen / std + 1e-9);
+    var rm = +(segLen - fl * std).toFixed(3);
+    if (rm > 0.001) cut++;
+    segs.push({full: fl, rem: rm});
+    full += fl;
+  }
+  var rem = segs[nSeg - 1].rem;
 
   // ---- 斜切品：曲線部。半径Rが小さいほど、1本ごとの折れ角が大きくなる ----
   // 1本あたりの中心角 θ = 定尺 / R（ラジアン）。目地で吸収できる角度を超えると斜切が要る
@@ -344,9 +361,12 @@ function calc(inp){
   // ---- 総本数（標準＋短切＋斜切） ----
   var total = stdCount + cut + skew;
 
-  // ---- 質量と運搬 ----
+  // ---- 質量と運搬（短切品は実長比で計上：定尺のまま数えると過大になる） ----
   var unitKg = d.kg;
-  var totalKg = total * unitKg + (m===MASTER.u ? total * d.lidKg : 0);
+  var cutLenSum = 0;
+  segs.forEach(function(s){ if(s.rem > 0.001) cutLenSum += s.rem; });
+  var fullEq = (stdCount + skew) + cutLenSum / std;      // 定尺換算本数
+  var totalKg = fullEq * unitKg + (m===MASTER.u ? fullEq * d.lidKg : 0);
   var trucks = Math.ceil(totalKg / TRUCK_KG);
   var needCrane = unitKg > HUMAN_KG * 2;                 // 2人でも無理なら重機
 
@@ -355,7 +375,7 @@ function calc(inp){
   var gravelT = 0.10, mortarT = 0.03;                    // 砕石厚10cm・敷モルタル3cm（カタログの標準施工）
   var gravel = +(outW * gravelT * L).toFixed(2);
   var mortar = +(outW * mortarT * L).toFixed(2);
-  var joints = Math.max(0, total - 1);
+  var joints = Math.max(0, total - nSeg);   // 目地は区間の中の製品間のみ（桝との取り合いは目地材ではない）
   var backfill = (inp.kind==='lwall') ? +(0.5 * (d.H/1000) * L).toFixed(2) : 0;
 
   // ---- 見積 ----
@@ -377,9 +397,9 @@ function calc(inp){
   items.forEach(function(it){ if(!it.grp) sum += it.q * it.p; });
 
   return {
-    m:m, d:d, std:std, L:L, netL:netL,
+    m:m, d:d, std:std, L:L, netL:netL, segs:segs, nSeg:nSeg,
     full:full, rem:rem, stdCount:stdCount, cut:cut, skew:skew, total:total,
-    skewAngle:skewAngle,
+    skewAngle:skewAngle, manholeClamped:manholeClamped, manholeMax:manholeMax,
     unitKg:unitKg, totalKg:totalKg, trucks:trucks, needCrane:needCrane,
     gravel:gravel, mortar:mortar, joints:joints, backfill:backfill,
     items:items, sum:sum, inp:inp
@@ -429,7 +449,7 @@ function drawPlan(r){
   svg.appendChild(el('rect',{x:8,y:8,width:W-16,height:H-16,fill:'none',stroke:'#12161b','stroke-width':1.2}));
 
   var mx=46, drawW=W-mx*2-60, my=96, barH=40;
-  r.scale = Math.round(r.L*1000/drawW/10)*10;
+  r.scale = Math.max(10, Math.round(r.L*1000/drawW/10)*10);
 
   svg.appendChild(txt(mx,38,'平 面 図（製品割付）',{size:13,bold:true}));
   svg.appendChild(txt(mx,54,r.inp.name,{size:10,fill:'#5b636c'}));
@@ -442,48 +462,45 @@ function drawPlan(r){
   svg.appendChild(txt(mx,my-12,'起点 No.0',{size:8.5,fill:'#5b636c'}));
   svg.appendChild(txt(mx+drawW,my-12,'終点',{size:8.5,fill:'#5b636c',anchor:'end'}));
 
-  // 桝で区間を割る
-  var segs=[], nMh=r.inp.manhole;
-  var per=(r.stdCount+r.skew)/(nMh+1);
-  for(var k=0;k<=nMh;k++) segs.push(Math.round(per));
-
-  var mhW=8, totalMhW=nMh*mhW, segW=(drawW-totalMhW)/segs.length;
+  // 区間＝calcのsegsそのもの（ラベルの本数は数量表と同じ数字になる）
+  var segArr=r.segs, nMh=r.inp.manhole;
+  var mhW=8, totalMhW=nMh*mhW, segW=(drawW-totalMhW)/segArr.length;
   var x=mx;
-  for(var k=0;k<segs.length;k++){
-    // 区間（斜線ハッチで「製品が連続して並ぶ」ことを示す）
-    svg.appendChild(el('rect',{x:x,y:my,width:segW,height:barH,fill:'#fff',stroke:mainCol,'stroke-width':1.1}));
+  for(var k2=0;k2<segArr.length;k2++){
+    var sg=segArr[k2], hasCut=sg.rem>0.001;
+    var cutW=hasCut?Math.min(7,Math.max(segW-2,0)):0;       // 区間が細くても負の幅にしない
+    svg.appendChild(el('rect',{x:x,y:my,width:Math.max(segW-cutW,1),height:barH,fill:'#fff',stroke:mainCol,'stroke-width':1.1}));
     var pitch=7;
-    for(var xx=x+pitch; xx<x+segW-1; xx+=pitch){
+    for(var xx=x+pitch; xx<x+segW-cutW-1; xx+=pitch){
       svg.appendChild(el('line',{x1:xx,y1:my+1,x2:xx,y2:my+barH-1,stroke:mainCol,'stroke-width':.5,opacity:.4}));
     }
-    svg.appendChild(txt(x+segW/2, my+barH/2+3.5, segs[k]+r.m.unit, {size:9,anchor:'middle',fill:mainCol,bold:true,mono:true}));
+    svg.appendChild(txt(x+(segW-cutW)/2, my+barH/2+3.5,
+      sg.full+r.m.unit+(hasCut?'＋短切1':''), {size:9,anchor:'middle',fill:mainCol,bold:true,mono:true}));
+    if(hasCut && cutW>0){
+      svg.appendChild(el('rect',{x:x+segW-cutW,y:my,width:cutW,height:barH,fill:COL.cut,opacity:.55}));
+    }
     x += segW;
-    if(k<nMh){
+    if(k2<nMh){
       // 集水桝
       svg.appendChild(el('rect',{x:x,y:my-7,width:mhW,height:barH+14,fill:'#12161b'}));
       svg.appendChild(txt(x+mhW/2, my-12, '桝', {size:8,anchor:'middle',fill:'#12161b',bold:true}));
       x += mhW;
     }
   }
-  // 端数（終端）
-  if(r.rem>0.001){
-    svg.appendChild(el('rect',{x:mx+drawW,y:my,width:26,height:barH,fill:'#fff',stroke:COL.cut,'stroke-width':1.4}));
-    svg.appendChild(el('rect',{x:mx+drawW,y:my,width:26,height:barH,fill:COL.cut,opacity:.12}));
-    svg.appendChild(txt(mx+drawW+13, my+barH+15, '短切', {size:8.5,anchor:'middle',fill:COL.cut,bold:true}));
-  }
 
   // 中心線
-  svg.appendChild(el('line',{x1:mx-16,y1:my+barH/2,x2:mx+drawW+46,y2:my+barH/2,
+  svg.appendChild(el('line',{x1:mx-16,y1:my+barH/2,x2:mx+drawW+16,y2:my+barH/2,
     stroke:'#c2410c','stroke-width':.6,'stroke-dasharray':'12 3 2 3',opacity:.7}));
 
-  dimLine(svg, mx, my+barH+38, mx+drawW+(r.rem>0.001?26:0), 'L = '+r.L.toFixed(1)+' m');
+  dimLine(svg, mx, my+barH+38, mx+drawW, 'L = '+r.L.toFixed(1)+' m');
 
   // ---------- ② 部分詳細（終端部の拡大） ----------
   var dy=232, dh=44, dmx=mx;
   svg.appendChild(txt(dmx, dy-16, '部分詳細図（終端部）　S=1:20', {size:10.5,bold:true}));
 
+  var fullN=r.stdCount+r.skew;                       // 定尺で入る本数（標準＋斜切）
   var pw2=64, gap=2;
-  var showN = 3;
+  var showN = Math.min(3, fullN);                    // 実本数より多く描かない
   for(var i=0;i<showN;i++){
     var px=dmx+i*(pw2+gap);
     svg.appendChild(el('rect',{x:px,y:dy,width:pw2,height:dh,fill:'#fff',stroke:mainCol,'stroke-width':1.2}));
@@ -501,7 +518,10 @@ function drawPlan(r){
     dimLine(svg, lastX, dy+dh+22, lastX+cw, (r.rem*1000).toFixed(0)+' mm');
     svg.appendChild(txt(lastX+cw+12, dy+dh/2+4, '← 短切品（現場合わせ／工場切断）', {size:9,fill:COL.cut,bold:true}));
   }
-  dimLine(svg, dmx, dy+dh+22, dmx+showN*(pw2+gap)-gap, '標準品 @'+(r.std*1000).toFixed(0)+' × '+r.stdCount+r.m.unit);
+  if(showN>0){
+    dimLine(svg, dmx, dy+dh+22, dmx+showN*(pw2+gap)-gap,
+      (r.skew>0?'斜切品':'標準品')+' @'+(r.std*1000).toFixed(0)+' × '+fullN+r.m.unit);
+  }
 
   // ---------- ③ 注記 ----------
   var ny=dy+dh+56;
@@ -511,7 +531,7 @@ function drawPlan(r){
     ny+=15;
   }
   if(r.inp.manhole>0){
-    svg.appendChild(txt(dmx, ny, '集水桝 '+r.inp.manhole+'箇所。桝の前後で製品を切って納めるため、1箇所あたり2'+r.m.unit+'の短切品が発生',
+    svg.appendChild(txt(dmx, ny, '集水桝 '+r.inp.manhole+'箇所で '+r.nSeg+'区間に分割（等間隔と仮定）。各区間の端数を短切品で調整＝計 '+r.cut+' '+r.m.unit,
       {size:9,fill:COL.cut}));
     ny+=15;
   }
@@ -528,6 +548,7 @@ function drawPlan(r){
 /* --- 縦断図 --- */
 function drawProfile(r){
   var W=820, H=430;
+  r.scale = Math.max(10, Math.round(r.L*1000/(W-120)/10)*10);   // 表題欄用の名目縮尺（平面図と同じ算出式）
   var svg=el('svg',{viewBox:'0 0 '+W+' '+H,width:'100%'});
   svg.appendChild(el('rect',{x:0,y:0,width:W,height:H,fill:'#fff'}));
   svg.appendChild(el('rect',{x:8,y:8,width:W-16,height:H-16,fill:'none',stroke:'#12161b','stroke-width':1.2}));
@@ -575,6 +596,7 @@ function drawSection(r){
   var d=r.d, cx=W/2, cy=250;
   var maxmm = (r.inp.kind==='lwall') ? Math.max(d.H,d.base) : Math.max(d.inW+d.t*2, d.inH+d.t*2);
   var s = 210 / maxmm;   // mm → px
+  r.scale = Math.max(1, Math.round(maxmm/210));    // 表題欄用の名目縮尺
 
   function mm(v){return v*s;}
   var g=el('g',{});
@@ -671,23 +693,32 @@ function render(){
     var d=document.createElement('div'); d.className='alert '+cls;
     d.innerHTML='<b>'+t+'</b>'+b; al.appendChild(d);
   }
+  if(r.manholeClamped){
+    alert('', '桝が延長に収まりません（'+r.manholeMax+'箇所に丸めました）',
+      '桝1箇所の占有幅 0.6m × 入力箇所数が施工延長を超えています。<b>収まる最大数 '+r.manholeMax+' 箇所</b>として計算しました。桝数か延長を見直してください。');
+  }
+  if(r.total===0){
+    alert('', '製品が1'+r.m.unit+'も入りません',
+      '桝を差し引いた正味延長が定尺未満です。<b>この数量表・図面は空</b>になります。延長・桝数を見直してください。');
+  }
   if(r.needCrane){
     alert('', '重機が要ります（人力据付は不可）',
       '1'+r.m.unit+'あたり '+fmt(r.unitKg)+' kg。人が持てる重さを超えています。据付にバックホウ等が必要で、<b>この手配漏れが工程遅れの原因</b>になります。');
   } else {
     alert('ok', '人力で据付できます', '1'+r.m.unit+'あたり '+fmt(r.unitKg)+' kg。2人での据付が可能な範囲です。');
   }
-  if(r.rem>0.001){
-    alert('info', '端数が出ています（'+(r.rem*1000).toFixed(0)+' mm）',
-      '定尺 '+r.std.toFixed(1)+' m では割り切れません。<b>短切品を1'+r.m.unit+'計上</b>しました。手計算だとここを落として数量が合わなくなります。');
+  if(r.cut>0){
+    alert('info', '端数の短切品 '+r.cut+' '+r.m.unit+'（'+r.nSeg+'区間中'+r.cut+'区間で発生）',
+      '定尺 '+r.std.toFixed(1)+' m で割り切れない端数を、<b>区間ごとに短切品1'+r.m.unit+'</b>で調整しました。'+
+      '短切品は追加ではなく端数そのものなので、<b>合計延長は L に一致</b>します。手計算だとここを落として数量が合わなくなります。');
   }
   if(r.skew>0){
     alert('info', '曲線部に斜切品が要ります（'+r.skew+' '+r.m.unit+'）',
       'R='+r.inp.radius+'m だと製品1本あたり <b>'+r.skewAngle.toFixed(2)+'°</b> 折れます。目地では吸収できないため、曲線に合わせた斜切品が必要です。');
   }
   if(r.inp.manhole>0){
-    alert('info', '桝まわりの短切（'+(r.inp.manhole*2)+' '+r.m.unit+'）',
-      '集水桝 '+r.inp.manhole+' 箇所の前後で製品を切って納めます。<b>1箇所につき2'+r.m.unit+'</b>の切り合わせを自動計上しました。');
+    alert('info', '桝 '+r.inp.manhole+' 箇所 → '+r.nSeg+' 区間に分割して割付',
+      '桝の占有幅 0.6m を延長から差し引き、区間ごとに割り付けています。このデモでは<b>桝位置を等間隔と仮定</b>。実運用では図面上の実位置で区間ごとに再計算します。');
   }
 
   // --- 数量表 ---
@@ -723,13 +754,30 @@ function drawTab(){
   host.innerHTML='';
   if(tab==='d3'){
     host.style.display='none'; s3.style.display='block';
-    if(window.WT3D && window.WT3D.ready) window.WT3D.show(cur);
+    if(window.WT3D && window.WT3D.ready){ window.WT3D.show(cur); }
+    else {
+      // three.js（CDN）がまだ or 読み込み失敗 → 無言の白画面にしない
+      var h3=s3.querySelector('.hint3d');
+      if(h3) h3.textContent='3D表示を読み込んでいます…';
+      setTimeout(function(){
+        if(tab==='d3' && !(window.WT3D && window.WT3D.ready) && h3){
+          h3.textContent='3D表示を読み込めませんでした（通信環境をご確認ください）。図面・数量表はこのまま使えます。';
+        }
+      }, 4000);
+    }
     return;
   }
   host.style.display='block'; s3.style.display='none';
   if(window.WT3D && window.WT3D.ready) window.WT3D.hide();
   var svg = tab==='plan' ? drawPlan(cur) : tab==='prof' ? drawProfile(cur) : drawSection(cur);
   host.appendChild(svg);
+}
+function setTab(t){
+  tab=t;
+  document.querySelectorAll('.draw-tabs button').forEach(function(x){
+    x.classList.toggle('on', x.getAttribute('data-tab')===t);
+  });
+  drawTab();
 }
 
 function run(){
@@ -769,6 +817,17 @@ function toCSV(){
 function toDXF(){
   var L=[];
   function P(c,v){L.push(c);L.push(String(v));}
+  // 非ASCII文字は \U+XXXX 形式に（コードページ非依存でCADが正しく表示できる）
+  function escDxf(s){
+    return String(s).replace(/[^\x20-\x7E]/g, function(ch){
+      var cp=ch.charCodeAt(0).toString(16).toUpperCase();
+      while(cp.length<4) cp='0'+cp;
+      return '\\U+'+cp;
+    });
+  }
+  P(0,'SECTION'); P(2,'HEADER');
+  P(9,'$INSUNITS'); P(70,'4');                       // 図面単位=mm を宣言
+  P(0,'ENDSEC');
   P(0,'SECTION'); P(2,'ENTITIES');
 
   function line(x1,y1,x2,y2,layer){
@@ -778,24 +837,26 @@ function toDXF(){
   }
   function rect(x,y,w,h,layer){
     line(x,y,x+w,y,layer); line(x+w,y,x+w,y+h,layer);
-    line(x+w,y+h,x,y+h,layer); line(x,y+h,x,y+h-h,layer);
+    line(x+w,y+h,x,y+h,layer); line(x,y+h,x,y,layer);
   }
   function text(x,y,h,s,layer){
     P(0,'TEXT'); P(8,layer||'0');
     P(10,x.toFixed(2)); P(20,y.toFixed(2)); P(30,'0.0');
-    P(40,h.toFixed(1)); P(1,s);
+    P(40,h.toFixed(1)); P(1,escDxf(s));
   }
 
-  // 平面：製品を実寸(mm)で並べる
+  // 区間モデルのまま実寸(mm)で並べる：標準/斜切は定尺、短切は端数の実長、桝は600mm角。
+  // → 図面上の全長が施工延長Lと厳密に一致する
   var d=cur.d, m=cur.m;
   var w = (cur.inp.kind==='lwall') ? d.base : d.inW+d.t*2;   // 製品幅(mm)
-  var len = (m.std*1000);                                     // 定尺(mm)
+  var stdLen=(m.std*1000), mhLen=600;
+  var prodLayer = cur.skew>0 ? 'SKEW' : 'STD';
   var x=0;
-  for(var i=0;i<cur.total;i++){
-    var layer = (i < cur.stdCount) ? 'STD' : (i < cur.stdCount+cur.skew ? 'SKEW' : 'CUT');
-    rect(x, 0, len, w, layer);
-    x += len;
-  }
+  cur.segs.forEach(function(sg, si){
+    for(var i=0;i<sg.full;i++){ rect(x, 0, stdLen, w, prodLayer); x+=stdLen; }
+    if(sg.rem>0.001){ rect(x, 0, sg.rem*1000, w, 'CUT'); x+=sg.rem*1000; }
+    if(si<cur.segs.length-1){ rect(x, -100, mhLen, w+200, 'MASU'); x+=mhLen; }
+  });
   // 中心線・寸法・表題
   line(-200, w/2, x+200, w/2, 'CENTER');
   text(0, -300, 120, cur.inp.name, 'TITLE');
@@ -822,12 +883,23 @@ document.getElementById('i-size').addEventListener('change',function(){hintSize(
 });
 document.getElementById('run').addEventListener('click',run);
 document.querySelectorAll('.draw-tabs button').forEach(function(b){
-  b.addEventListener('click',function(){
-    document.querySelectorAll('.draw-tabs button').forEach(function(x){x.classList.remove('on');});
-    b.classList.add('on'); tab=b.getAttribute('data-tab'); drawTab();
-  });
+  b.addEventListener('click',function(){ setTab(b.getAttribute('data-tab')); });
 });
-document.getElementById('o-print').addEventListener('click',function(){window.print();});
+document.getElementById('o-print').addEventListener('click',function(){
+  // 3Dタブのまま印刷すると白紙になるため、平面図に切り替えてから印刷する
+  var prev=tab;
+  if(prev==='d3') setTab('plan');
+  window.print();
+  if(prev==='d3') setTab('d3');
+});
+// Ctrl+P・ブラウザメニューからの印刷でも3Dタブ白紙を防ぐ
+var printPrevTab=null;
+window.addEventListener('beforeprint',function(){
+  if(tab==='d3'){ printPrevTab='d3'; setTab('plan'); }
+});
+window.addEventListener('afterprint',function(){
+  if(printPrevTab){ setTab(printPrevTab); printPrevTab=null; }
+});
 document.getElementById('o-csv').addEventListener('click',toCSV);
 document.getElementById('o-dxf').addEventListener('click',toDXF);
 
@@ -849,7 +921,7 @@ window.WT_state=function(){return cur;};
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-/* 吉原HP v9 の線画エンジンをそのまま流用（断面を押し出して立体にする） */
+/* 自社の3D線画エンジンを流用（断面を押し出して立体にする） */
 function shapeOf(kind, d){
   var s=new THREE.Shape();
   if(kind==='u_ditch'){
@@ -898,12 +970,29 @@ W3.mount=function(){
     rn.setSize(host.clientWidth, host.clientHeight);
   });
   ro.observe(host);
-  (function loop(){ raf=requestAnimationFrame(loop); if(ctl)ctl.update(); if(rn)rn.render(sc,cam); })();
 };
 
+function startLoop(){
+  if(raf) return;
+  (function loop(){ raf=requestAnimationFrame(loop); if(ctl)ctl.update(); if(rn)rn.render(sc,cam); })();
+}
+
 /* 割り付けた本数を、実際に並べて見せる（最大60本まで。それ以上は見た目が潰れるので間引く） */
+var lastSig='';
 W3.show=function(r){
   W3.mount();
+  startLoop();
+  var show=Math.min(r.total, 60);
+  // ヒント文を実状態に合わせて戻す（「読み込んでいます…」の残留防止）
+  var h3=host.querySelector('.hint3d');
+  if(h3) h3.textContent = show>0
+    ? 'ドラッグで回転／ホイールで拡大・縮小'
+    : '製品が0'+r.m.unit+'のため表示できる立体がありません（延長・桝数を確認してください）';
+  var sig=r.m.shape+'|'+r.inp.size+'|'+show;
+  if(sig===lastSig && grp) return;                 // 同じ形・同じ本数なら作り直さない（入力のたびのカメラリセット防止）
+  var sameGeo=(sig.split('|').slice(0,2).join('|')===lastSig.split('|').slice(0,2).join('|'));
+  lastSig=sig;
+
   if(grp){ sc.remove(grp); grp.traverse(function(o){ if(o.geometry)o.geometry.dispose(); }); grp=null; }
 
   var d=r.d, kind=r.m.shape;
@@ -915,7 +1004,6 @@ W3.show=function(r){
   var eg=new THREE.EdgesGeometry(geo, 15);
   grp=new THREE.Group();
 
-  var show=Math.min(r.total, 60);
   var pitch=sz.z/1000;                       // 1本の長さ(m)
   for(var i=0;i<show;i++){
     var m=new THREE.Mesh(geo, faceMat);
@@ -928,16 +1016,23 @@ W3.show=function(r){
   sc.add(grp);
 
   var span=show*pitch, maxd=Math.max(sz.x/1000, sz.y/1000, span);
-  var dist=maxd/(2*Math.tan(THREE.MathUtils.degToRad(cam.fov)/2))*0.78;
-  cam.position.set(dist*0.62, dist*0.40, dist*0.55);
-  ctl.target.set(0,0,0);
   ctl.minDistance=maxd*0.15; ctl.maxDistance=maxd*6;
+  if(!sameGeo){                              // 製品が変わった時だけカメラを引き直す
+    var dist=maxd/(2*Math.tan(THREE.MathUtils.degToRad(cam.fov)/2))*0.78;
+    cam.position.set(dist*0.62, dist*0.40, dist*0.55);
+    ctl.target.set(0,0,0);
+  }
   ctl.update();
 };
 
-W3.hide=function(){};
+W3.hide=function(){ if(raf){ cancelAnimationFrame(raf); raf=0; } };   // 他タブ表示中は描画ループを止める
 W3.ready=true;
 window.WT3D=W3;
+// three.jsの読み込みがタブ切替より遅かった場合の追いつき描画
+var onBtn=document.querySelector('.draw-tabs button.on');
+if(onBtn && onBtn.getAttribute('data-tab')==='d3' && window.WT_state && window.WT_state()){
+  W3.show(window.WT_state());
+}
 </script>
 
 </body>
